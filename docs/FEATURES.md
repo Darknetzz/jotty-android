@@ -13,6 +13,7 @@ Paths are relative to `app/src/main/java/com/jotty/android/`.
 - Pull to refresh, empty and error states, category filter chips including **Archived**.
 - Swipe a card left to delete it (off by default; Settings → Behavior).
 - Default category for new checklists: Settings → Behavior.
+- Changes made elsewhere (web app, API) show up without a pull: the list is checked against the server when it is shown or returned to, and an open checklist on open, on return and every 30 seconds (`ui/common/RefreshOnResumeEffect.kt`, `data/local/ChecklistStaleness.kt`). See [Revalidation](OFFLINE_SYNC.md#revalidation-checklists).
 
 **Simple checklist detail**
 - Nested children are flattened with indentation; progress counts all of them.

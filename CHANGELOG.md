@@ -13,6 +13,8 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 ### Fixed
 
+- **Checklists not showing changes made elsewhere** — A checklist changed in the Jotty web app or through the API (an item added or edited, for example) kept showing its old content until you pulled to refresh. The app now checks the server when you open a checklist or return to it or to the list, and every 30 seconds while a checklist is open, and shows the new content if the server's copy is newer. Changes you have not synced yet are never overwritten, and nothing is fetched while offline. With local storage & sync on, one checklist that fails to sync also no longer stops the other checklists from being refreshed.
+
 - **"(Local copy)" disappearing on the next sync** — A local copy made after a sync conflict was deleted by the next sync, often within minutes, so your version of the conflicting note or checklist was lost unless you had already noticed it. Local copies now stay on the device until you resolve them. Editing a local copy also no longer makes every later sync fail ([#125](https://github.com/Darknetzz/jotty-android/issues/125)).
 
 - **Extra "(Local copy)" checklists after syncing** — With local storage & sync on, a checklist whose item changes were made offline (or while the server was unreachable) got a duplicate "… (Local copy)" checklist and a conflict message after syncing, even though every change had reached the server. A copy is now only made when one of your changes really could not be applied, such as renaming an item that was deleted on the server in the meantime ([#126](https://github.com/Darknetzz/jotty-android/issues/126)).

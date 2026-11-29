@@ -78,6 +78,11 @@ class OfflineChecklistsRepository(
     private val checklistsWithLostEdits = ConcurrentHashMap.newKeySet<String>()
 
     @Volatile private var lastSyncCompletedAtMs: Long? = null
+
+    /** Bumped by every item mutation, so [revalidateFromServer] can drop a snapshot fetched before one. */
+    private val itemMutationGeneration = AtomicInteger(0)
+
+    @Volatile private var lastRevalidatedAtMs: Long? = null
     /** Shared across UI + [OfflineSyncWorker] repos for this [instanceId]. */
     private val syncMutex = OfflineSyncLocks.forChecklists(instanceId)
     private val runtime =
@@ -927,6 +932,15 @@ class OfflineChecklistsRepository(
 
                 val stillDirty = checklistDao.getDirty(instanceId)
                 if (stillDirty.isNotEmpty()) {
+                    // The lists that could not be pushed keep their local copy; the others still
+                    // get the server's current state, so one stuck list does not freeze the rest.
+                    try {
+                        applyServerSnapshot(api.getChecklists().checklists)
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        if (e.isServerUnreachable()) runtime.reportServerUnreachable()
+                        AppLog.d(TAG, "Pull for unchanged checklists failed: ${e.message}")
+                    }
                     val msg =
                         appContext.getString(
                             R.string.sync_push_failed_kept_local_checklists,
@@ -978,6 +992,70 @@ class OfflineChecklistsRepository(
             } finally {
                 runtime.syncStatus.setSyncing(false)
             }
+        }
+
+    /**
+     * Quiet check of the cache against the server (opening or returning to a checklist, and the
+     * poll while one is open): fetches the checklists and replaces every cached row that
+     * [isChecklistCacheStale]. Rows with unsent changes and conflict copies are left alone, so this
+     * never loses a local edit; pushing those is the job of [syncChecklists].
+     *
+     * Does nothing while offline, while a sync or an item change is running (they refresh the cache
+     * themselves) or right after the last pull. It does not touch the sync status shown in the UI.
+     *
+     * @return the number of cached checklists that were added, replaced or removed.
+     */
+    suspend fun revalidateFromServer(): Result<Int> =
+        withContext(Dispatchers.IO) {
+            if (!isOnline.value || itemMutationDepth.get() > 0) return@withContext Result.success(0)
+            val now = System.currentTimeMillis()
+            val lastPull = maxOf(lastSyncCompletedAtMs ?: 0L, lastRevalidatedAtMs ?: 0L)
+            if (now - lastPull < SYNC_DEBOUNCE_MS) return@withContext Result.success(0)
+            if (!syncMutex.tryLock()) return@withContext Result.success(0)
+            try {
+                val generation = itemMutationGeneration.get()
+                val serverChecklists = api.getChecklists().checklists
+                // An item change that ran meanwhile has already stored a newer server copy.
+                if (itemMutationDepth.get() > 0 || itemMutationGeneration.get() != generation) {
+                    return@withContext Result.success(0)
+                }
+                val changed = applyServerSnapshot(serverChecklists)
+                lastRevalidatedAtMs = System.currentTimeMillis()
+                if (changed > 0) AppLog.d(TAG, "Revalidation refreshed $changed stale checklist(s)")
+                Result.success(changed)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (e.isServerUnreachable()) runtime.reportServerUnreachable()
+                AppLog.d(TAG, "Revalidation failed: ${e.message}")
+                Result.failure(e)
+            } finally {
+                syncMutex.unlock()
+            }
+        }
+
+    /**
+     * Brings the cache in line with [serverChecklists] without touching local work: stale rows are
+     * replaced, new ones added, and clean rows the server no longer has are removed. Rows are read
+     * inside the transaction, so a change saved a moment ago is seen and kept.
+     */
+    private suspend fun applyServerSnapshot(serverChecklists: List<Checklist>): Int =
+        database.withTransaction {
+            val localById = checklistDao.getAllIncludingDeleted(instanceId).associateBy { it.id }
+            val serverIds = serverChecklists.mapTo(HashSet()) { it.id }
+            var changed = 0
+            for (server in serverChecklists) {
+                if (isChecklistCacheStale(localById[server.id], server)) {
+                    checklistDao.insert(server.toEntity(instanceId))
+                    changed++
+                }
+            }
+            for (local in localById.values) {
+                if (local.id !in serverIds && !local.isConflictCopy && !local.hasUnsentChanges()) {
+                    checklistDao.delete(local.id)
+                    changed++
+                }
+            }
+            changed
         }
 
     // ─── Private helpers ─────────────────────────────────────────────────────
@@ -1193,6 +1271,7 @@ class OfflineChecklistsRepository(
 
     private suspend fun <T> withItemMutation(block: suspend () -> T): T {
         itemMutationDepth.incrementAndGet()
+        itemMutationGeneration.incrementAndGet()
         try {
             return block()
         } finally {

@@ -15,6 +15,10 @@ interface ChecklistDao {
     @Query("SELECT * FROM checklists WHERE instanceId = :instanceId AND isDeleted = 0 ORDER BY updatedAt DESC")
     suspend fun getAllChecklists(instanceId: String): List<ChecklistEntity>
 
+    /** Every row of the instance, soft-deleted ones and conflict copies included. */
+    @Query("SELECT * FROM checklists WHERE instanceId = :instanceId")
+    suspend fun getAllIncludingDeleted(instanceId: String): List<ChecklistEntity>
+
     @Query("SELECT * FROM checklists WHERE id = :id AND isDeleted = 0")
     suspend fun getById(id: String): ChecklistEntity?
 

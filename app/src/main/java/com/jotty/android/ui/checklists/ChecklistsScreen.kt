@@ -42,6 +42,7 @@ import com.jotty.android.data.api.JottyApi
 import com.jotty.android.data.api.TaskStatus
 import com.jotty.android.data.api.UpdateChecklistRequest
 import com.jotty.android.data.api.UpdateTaskItemStatusRequest
+import com.jotty.android.data.local.CHECKLIST_REVALIDATE_INTERVAL_MS
 import com.jotty.android.data.local.itemAtPath
 import com.jotty.android.data.preferences.SettingsRepository
 import com.jotty.android.ui.common.ChangeCategoryDialog
@@ -59,6 +60,7 @@ import com.jotty.android.ui.common.SortMenuButton
 import com.jotty.android.ui.common.sortedBy
 import com.jotty.android.ui.common.MainNestedScaffoldContentWindowInsets
 import com.jotty.android.ui.common.MainTabTopBarState
+import com.jotty.android.ui.common.RefreshOnResumeEffect
 import com.jotty.android.ui.common.RegisterMainTabTopBar
 import com.jotty.android.ui.common.SwipeToDeleteContainer
 import com.jotty.android.ui.common.mainScreenTabContentPadding
@@ -182,6 +184,9 @@ fun ChecklistsScreen(
     }
 
     LaunchedEffect(Unit) { vm.loadChecklists() }
+
+    // Returning to the list (from another app, tab or an open checklist) shows the server's current state.
+    RefreshOnResumeEffect(enabled = selectedList == null) { vm.refreshQuietly() }
 
     BackHandler(enabled = selectedList != null) { vm.setSelectedList(null) }
     LaunchedEffect(tabReselectToken) {
@@ -547,6 +552,16 @@ private fun ChecklistDetailScreen(
 
     fun refresh() {
         detailVm.refreshItemsFromServer(onUpdated = onUpdate, onFailed = onSaveFailed)
+    }
+
+    // Show what the server has now: on open, on return, and every 30 s while the checklist is on
+    // screen. Paused while an item is being edited or a bulk action runs (item paths are positional).
+    RefreshOnResumeEffect(
+        key = checklist.id,
+        enabled = editingItemKey == null && !bulkInProgress,
+        pollIntervalMs = CHECKLIST_REVALIDATE_INTERVAL_MS,
+    ) {
+        detailVm.revalidate(checklist)?.let(onUpdate)
     }
 
     val isProject = isProjectChecklistType(checklist.type)

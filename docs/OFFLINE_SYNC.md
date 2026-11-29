@@ -34,6 +34,19 @@ The icon is green normally and red when offline or when the last sync failed. Wh
 
 UI-triggered and background syncs share one per-instance lock (`OfflineSyncLocks`), so an item created offline is never posted twice.
 
+### Revalidation (checklists)
+
+A sync is not the only time the server is asked. So that a checklist changed in the web app or through the API shows up without a manual pull, the checklist cache is **revalidated** (`OfflineChecklistsRepository.revalidateFromServer`, driven by `RefreshOnResumeEffect`):
+
+- when the checklists list is shown or returned to (from another app, tab or an open checklist);
+- when a checklist is opened or returned to, and every 30 seconds while it stays on screen (`CHECKLIST_REVALIDATE_INTERVAL_MS`). The poll pauses while an item is being edited or a bulk action runs, and stops when the app is in the background.
+
+One `GET api/checklists` is compared with the cache (`isChecklistCacheStale` in `ChecklistStaleness.kt`). A cached checklist is replaced when the server's `updatedAt` is newer or its title, category or items differ; checklists new on the server are added and ones deleted there are removed. Checklists with unsent changes (dirty, queued ops, pending delete, created offline) and conflict copies are never touched: revalidation only pulls, and pushing stays with the sync. It is skipped while offline, while a sync or an item change is running, and within 3 seconds of the last pull, and it does not change the sync status icon.
+
+Without local storage the same check runs against the list held in memory (`ChecklistsViewModel.refreshQuietly`, `ChecklistDetailViewModel.revalidate`).
+
+Notes are not revalidated this way yet; they update on sync.
+
 ## Notes
 
 1. **Push:** each changed note (`NoteEntity.isDirty`) is created, updated or deleted on the server. A note created offline has a temporary local id that is replaced by the server id.
@@ -63,7 +76,7 @@ Paths are positional (`0`, `2.1`, …), so the order of the queue matters:
 - **Every op is kept, in the order it was made.** Identical ops are not merged: *check, uncheck, check* or *delete 0, delete 0* are legitimate sequences ([#120](https://github.com/Darknetzz/jotty-android/issues/120)).
 - **Before each op** the app compares it with the server's current items. An op the server already reflects (item already checked, already gone) is skipped.
 - **After a failed op** it is still dropped if the server now reflects it, if it was a `DELETE` that returned 404, or if its path no longer exists on the server (stale). Anything else stays queued and counts as a replay failure, shown in Sync details.
-- **If any checklist still has unsent changes after the push, the pull is skipped**, so the server snapshot never overwrites edits that have not been sent. The sync message says how many checklists were kept local.
+- **A checklist that still has unsent changes after the push keeps its local copy**, so the server snapshot never overwrites edits that have not been sent. The sync reports a failure and says how many checklists were kept local; the other checklists are still refreshed from the server.
 - Online with an empty queue, item changes go straight to the server. If a checklist already has queued ops, new changes are queued behind them so the order is kept. If the server becomes unreachable part-way through a bulk action, the ops it already applied are mirrored locally and the rest are queued.
 
 **Conflicts:** queued item ops are applied on top of the server's current items, so remote edits and yours are merged and differing items alone are not a conflict. The server version is kept and your pre-sync version is saved as a `… (Local copy)` checklist (as for notes) only when:
@@ -117,6 +130,7 @@ With local storage on, **Manage pending** (from Sync details, or Settings → Be
 | Online state | `data/local/NetworkConnectivityMonitor.kt`, `data/local/OfflineRepositoryRuntime.kt`, `util/NetworkFailure.kt` |
 | Notes sync | `data/local/OfflineNotesRepository.kt`, `NoteEntity.kt`, `NoteDao.kt` |
 | Checklist sync and op queue | `data/local/OfflineChecklistsRepository.kt`, `ChecklistEntity.kt` (`PendingItemOp`), `util/ChecklistItemReplay.kt`, `util/ChecklistBulkActions.kt` |
+| Checklist revalidation (stale cache) | `data/local/ChecklistStaleness.kt`, `OfflineChecklistsRepository.revalidateFromServer`, `ui/common/RefreshOnResumeEffect.kt` |
 | Background sync, locks | `data/local/OfflineSyncWorker.kt`, `OfflineSyncLocks.kt`, `OfflineInitialSync.kt` |
 | Drafts and backups | `data/local/NoteDraftStore.kt`, `NoteSnapshotRepository.kt`, `SyncBackupRepository.kt` |
 | Database | `data/local/JottyDatabase.kt` |

@@ -125,6 +125,7 @@ Jotty supports two encryption methods; users choose in the web app under **Profi
 | App version in UI          | `gradle.properties` + BuildConfig      |
 | Strings / i18n             | `res/values/strings.xml`, `res/values-nb/strings.xml`, `util/AppLocale.kt`, `res/xml/locales_config.xml` |
 | Offline list screens (shared) | `ui/common/OfflineListScaffold.kt` (`rememberOfflineListSync`, `OfflineListHeader`, `PersistedCategoryFilterEffect`), `data/local/OfflineListSyncSource.kt` |
+| Checklist stale-cache check (open / resume / poll) | `data/local/ChecklistStaleness.kt`, `OfflineChecklistsRepository.revalidateFromServer`, `ui/common/RefreshOnResumeEffect.kt` |
 | Release history             | `CHANGELOG.md`                         |
 | GitLab CI/CD                | `.gitlab-ci.yml`, `scripts/ci/*.sh`, `scripts/lib/release-notes.sh` — [docs/LOCAL_CI.md](docs/LOCAL_CI.md#gitlab-cicd) |
 | Local CI / dev APK publish  | `scripts/ci-local.*`, `scripts/build-dev-apk.*`, `scripts/publish-dev-latest.*`, `scripts/push-dev.*`, `scripts/lib/wait-and-publish-dev.sh`, `.githooks/pre-push`, `scripts/setup-repo-git.*` — [docs/LOCAL_CI.md](docs/LOCAL_CI.md) |

@@ -11,6 +11,7 @@ import com.jotty.android.util.ApiErrorHelper
 import com.jotty.android.util.AppLog
 import com.jotty.android.util.apiChecklistTypeFrom
 import com.jotty.android.util.replayChecklistItemsToServer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -88,6 +89,22 @@ class ChecklistsViewModel(
             } finally {
                 _loading.value = false
             }
+        }
+    }
+
+    /**
+     * Reloads the list without a loading state or error message (returning to the screen). Skipped
+     * while [loadChecklists] runs; a failure keeps what is shown.
+     */
+    suspend fun refreshQuietly() {
+        if (_loading.value) return
+        try {
+            val fresh = api.getChecklists().checklists
+            if (!_loading.value && fresh != _checklists.value) _checklists.value = fresh
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.d("checklists", "Quiet refresh failed: ${e.message}")
         }
     }
 

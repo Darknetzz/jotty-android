@@ -37,6 +37,7 @@ import com.jotty.android.data.api.isCompletedForApi
 import com.jotty.android.data.api.DEFAULT_TASK_STATUSES
 import com.jotty.android.data.api.JottyApi
 import com.jotty.android.data.api.UpdateTaskItemStatusRequest
+import com.jotty.android.data.local.CHECKLIST_REVALIDATE_INTERVAL_MS
 import com.jotty.android.data.local.NetworkConnectivityMonitor
 import com.jotty.android.data.local.OfflineChecklistsRepository
 import com.jotty.android.data.local.itemAtPath
@@ -67,6 +68,7 @@ import com.jotty.android.ui.common.MainNestedScaffoldContentWindowInsets
 import com.jotty.android.ui.common.MainTabTopBarState
 import com.jotty.android.ui.common.OfflineConnectivityBanner
 import com.jotty.android.ui.common.PendingSyncBadge
+import com.jotty.android.ui.common.RefreshOnResumeEffect
 import com.jotty.android.ui.common.RegisterMainTabTopBar
 import com.jotty.android.ui.common.SwipeToDeleteContainer
 import com.jotty.android.ui.common.mainScreenTabContentPadding
@@ -245,6 +247,12 @@ fun OfflineEnabledChecklistsScreen(
 
     LaunchedEffect(isOnline, checklists) {
         vm.loadCategories(isOnline, checklists)
+    }
+
+    // The cache is only as fresh as the last sync: check it against the server whenever the list is
+    // shown or returned to. An open checklist does its own check (OfflineChecklistDetailContent).
+    RefreshOnResumeEffect(enabled = isOnline && selectedList == null) {
+        offlineRepository.revalidateFromServer()
     }
 
     BackHandler(enabled = selectedList != null) { vm.setSelectedList(null) }
@@ -694,6 +702,16 @@ private fun OfflineChecklistDetailContent(
                 itemPath = path,
                 capabilitiesKey = key,
             )
+    }
+
+    // Show what the server has now: on open, on return, and every 30 s while the checklist is on
+    // screen. Paused while an item is being edited or a bulk action runs (item paths are positional).
+    RefreshOnResumeEffect(
+        key = liveChecklist.id,
+        enabled = isOnline && editingItemKey == null && !bulkInProgress,
+        pollIntervalMs = CHECKLIST_REVALIDATE_INTERVAL_MS,
+    ) {
+        offlineRepository.revalidateFromServer()
     }
 
     fun handleResult(result: Result<Checklist>) {

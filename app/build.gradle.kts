@@ -161,7 +161,7 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
 
     // Biometric authentication (note passphrase protection)
-    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.biometric:biometric:1.4.0")
     // FragmentActivity is required by BiometricPrompt; declared explicitly to avoid relying on transitive resolution.
     implementation("androidx.fragment:fragment-ktx:1.9.1")
 

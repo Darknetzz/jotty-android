@@ -61,7 +61,7 @@ app/src/main/java/com/jotty/android/
 
 ## Build and run
 
-- **Requirements:** JDK 17+, Android SDK 37 (`compileSdk`; `targetSdk` is 36). Min SDK 26.
+- **Requirements:** JDK 17+, Android SDK 37.2 (`compileSdk`; `targetSdk` is 36). Min SDK 26.
 - **Commands:** `./gradlew assembleDebug` or `./gradlew assembleRelease`. On Windows use `gradlew.bat` or the `build.ps1` script (handles wrapper and Java check).
 - **BuildConfig:** Must be enabled in `app/build.gradle.kts` (`buildFeatures { buildConfig = true }`) for `BuildConfig.VERSION_NAME` / `VERSION_CODE` (e.g. About screen).
 - **Verify before pushing:** `scripts/ci-local.ps1` / `scripts/ci-local.sh` runs what CI runs (unit tests, Android lint, ktlint). Quick loop: `./gradlew testDebugUnitTest lintDebug ktlintCheck`. Unit tests live in `app/src/test/` (JVM, Robolectric where Android classes are needed).

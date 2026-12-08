@@ -2,7 +2,7 @@
 agp = "9.5.3"
 kotlin = "2.3.21"
 ksp = "2.3.15"
-compose-bom = "2026.06.01" # 2026.08+ needs compileSdk 37 (see Dependabot PR #98)
+compose-bom = "2026.12.00"
 ktlint = "13.1.0" # 14.x fails ktlintTestSourceSetCheck until formatted (Dependabot PR #61)
 reorderable = "3.1.0"
 

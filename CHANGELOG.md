@@ -13,7 +13,7 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 ### Changed
 
-- **Dependencies** — Biometric 1.4.0 (fingerprint/face unlock for encrypted notes), AGP 9.5.3, KSP 2.3.15 and Gradle 9.9.3. The app is now built against Android SDK 37 (`compileSdk`); `targetSdk` stays 36 and the minimum Android version is unchanged ([#129](https://github.com/Darknetzz/jotty-android/pull/129)).
+- **Dependencies** — Compose BOM 2026.12.00 (Compose 1.13, Material 3 1.5), navigation-compose 2.10.2, Lifecycle 2.11.1, core-ktx 1.19.1, Biometric 1.4.0 (fingerprint/face unlock for encrypted notes), AGP 9.5.3, KSP 2.3.15 and Gradle 9.9.3. The app is now built against Android SDK 37.2 (`compileSdk`); `targetSdk` stays 36 and the minimum Android version is unchanged ([#129](https://github.com/Darknetzz/jotty-android/pull/129)).
 
 ### Fixed
 

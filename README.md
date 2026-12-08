@@ -2,7 +2,7 @@
 
 <p align="center"><img src="docs/images/banner-icon.png" alt="Jotty Android" width="720"></p>
 
-> **Source:** [gitlab.roste.org/kriss/jotty-android](https://gitlab.roste.org/kriss/jotty-android) on GitLab (issues, merge requests, CI). [github.com/Darknetzz/jotty-android](https://github.com/Darknetzz/jotty-android) is a read-only push mirror.
+> **Issues and releases** are on GitHub: [github.com/Darknetzz/jotty-android](https://github.com/Darknetzz/jotty-android). The code is developed on a private GitLab instance and mirrored here on every push.
 
 
 [![Stable APK](https://img.shields.io/badge/Stable%20APK-latest-2ea043)](https://github.com/Darknetzz/jotty-android/releases/latest)

@@ -168,16 +168,18 @@ internal fun buildWysiwygEditorDocument(
             var block = getParentBlock();
             return !!(block && block.tagName === 'BLOCKQUOTE');
           }
-          function isInCode() {
+          function isInsideTag(tagName) {
             var sel = window.getSelection();
             if (!sel || sel.rangeCount === 0) return false;
             var node = sel.anchorNode;
-            while (node) {
-              if (node.nodeType === 1 && node.tagName === 'CODE') return true;
+            while (node && node.id !== 'editor') {
+              if (node.nodeType === 1 && node.tagName === tagName) return true;
               node = node.parentNode;
             }
             return false;
           }
+          function isInCode() { return isInsideTag('CODE'); }
+          function isInLink() { return isInsideTag('A'); }
           var lastKnownInTable = false;
           var lastTablePosition = null;
 
@@ -561,7 +563,7 @@ internal fun buildWysiwygEditorDocument(
               heading3: headingLevel() === 3,
               blockquote: isBlockquote(),
               code: isInCode(),
-              link: document.queryCommandState('createLink'),
+              link: isInLink(),
               inTable: isInTableForToolbar(),
               tableRows: dims.rows,
               tableCols: dims.cols

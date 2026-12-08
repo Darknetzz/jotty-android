@@ -525,13 +525,13 @@ private fun WysiwygToolbarButton(
     val filterNotSelectedDesc = stringResource(R.string.cd_filter_not_selected)
     val backgroundColor =
         if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
+            MaterialTheme.colorScheme.primary
         } else {
             Color.Transparent
         }
     val contentColor =
         if (selected) {
-            MaterialTheme.colorScheme.onSecondaryContainer
+            MaterialTheme.colorScheme.onPrimary
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         }

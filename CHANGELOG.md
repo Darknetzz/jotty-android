@@ -13,6 +13,8 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 ### Changed
 
+- **Visual editor toolbar shows the active style** — Buttons for the styles in use at the cursor (bold, italic, underline, strikethrough, code, headings, lists, quote) are now filled with the theme's primary colour instead of a faint tint that was hard to see in the dark theme. The link button now also lights up when the cursor is in a link ([#131](https://github.com/Darknetzz/jotty-android/issues/131)).
+
 - **Dependencies** — Compose BOM 2026.12.00 (Compose 1.13, Material 3 1.5), navigation-compose 2.10.2, Lifecycle 2.11.1, core-ktx 1.19.1, Biometric 1.4.0 (fingerprint/face unlock for encrypted notes), AGP 9.5.3, KSP 2.3.15 and Gradle 9.9.3. The app is now built against Android SDK 37.2 (`compileSdk`); `targetSdk` stays 36 and the minimum Android version is unchanged ([#129](https://github.com/Darknetzz/jotty-android/pull/129)).
 
 ### Fixed

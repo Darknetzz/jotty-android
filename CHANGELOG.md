@@ -11,6 +11,10 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 - **Resolve sync conflicts side by side** — When a sync conflict saves your version as a "… (Local copy)", **Pending sync** now lists it under **Conflicts**, and the conflict banner and message open it directly. Each conflict shows the server version and yours as a diff, and you choose: **Keep my version** (replaces the server version), **Keep server version** (discards your copy) or **Keep both** (your copy becomes a separate note or checklist). For notes you can also edit a merged version, starting from either side. Works offline: your choice syncs later ([#125](https://github.com/Darknetzz/jotty-android/issues/125)).
 - **Norwegian (Bokmål) translation** — The app is now available in Norwegian Bokmål. It follows the phone's language by default; pick a language under **Settings → Appearance → Language**, or in Android 13+'s per-app language settings ([#125](https://github.com/Darknetzz/jotty-android/issues/125)).
 
+### Changed
+
+- **Dependencies** — Biometric 1.4.0 (fingerprint/face unlock for encrypted notes), AGP 9.5.3, KSP 2.3.15 and Gradle 9.9.3. The app is now built against Android SDK 37 (`compileSdk`); `targetSdk` stays 36 and the minimum Android version is unchanged ([#129](https://github.com/Darknetzz/jotty-android/pull/129)).
+
 ### Fixed
 
 - **Debug logs lost after a crash** — Debug logs were only kept in memory, so after a crash (or when Android closed the app in the background) an export only showed the latest start and never the crash itself. Logs are now kept on the device across restarts (about 1 MB, oldest lines removed first), a crash is written to the log before the app closes, and each start notes why the app last closed (crash, not responding, low memory; Android 11+). **Settings → Troubleshooting** has a new **Clear debug logs** button ([#127](https://github.com/Darknetzz/jotty-android/issues/127)).

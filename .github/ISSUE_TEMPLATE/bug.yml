@@ -1,0 +1,64 @@
+name: Bug report
+description: Something in the app does not work as expected
+labels: [bug]
+assignees: [Darknetzz]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: Settings → About. Include the full dev suffix if you use a dev build.
+      placeholder: "1.2.3 or 1.2.3-dev+abc1234"
+    validations:
+      required: true
+  - type: input
+    id: server-version
+    attributes:
+      label: Jotty server version
+      description: The version of the Jotty server you connect to.
+    validations:
+      required: false
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: "Pixel 8, Android 16"
+    validations:
+      required: false
+  - type: dropdown
+    id: offline
+    attributes:
+      label: Local storage (offline mode)
+      options:
+        - "On"
+        - "Off"
+        - Not sure
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Debug logs
+      description: >-
+        Settings → Troubleshooting → export debug logs. Check the log for
+        private data (server address, note titles) before you attach it.
+        Never post your API key.
+      render: text
+    validations:
+      required: false

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Jotty server (not the Android app)
+    url: https://github.com/fccview/jotty/issues
+    about: Problems with the Jotty web app or server belong in the Jotty repository.

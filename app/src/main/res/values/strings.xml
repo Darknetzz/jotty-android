@@ -599,7 +599,7 @@
     <string name="motion_effects_system">System</string>
     <string name="settings_category_troubleshooting">Troubleshooting</string>
     <string name="export_debug_logs">Export debug logs</string>
-    <string name="export_debug_logs_description">Save recent in-app diagnostics (sync, encryption, etc.) to share for troubleshooting.</string>
+    <string name="export_debug_logs_description">Save recent in-app diagnostics (sync, encryption, crashes) to share for troubleshooting. Logs are kept on this device across restarts.</string>
     <string name="export_debug_logs_action">Share</string>
     <string name="export_debug_logs_save">Save</string>
     <string name="export_debug_logs_failed">Could not export debug logs</string>
@@ -608,6 +608,10 @@
     <string name="export_debug_logs_saved_downloads">Saved to Downloads: %1$s</string>
     <string name="export_debug_logs_saved_picker">Log file saved</string>
     <string name="export_debug_logs_save_failed">Could not save log file</string>
+    <string name="clear_debug_logs">Clear debug logs</string>
+    <string name="clear_debug_logs_description">Delete the diagnostics stored on this device.</string>
+    <string name="clear_debug_logs_action">Clear</string>
+    <string name="clear_debug_logs_done">Debug logs cleared</string>
     <string name="report_github_issue">Report an issue</string>
     <string name="report_github_issue_description">Found a bug or have a suggestion? Open an issue on GitHub — debug logs help when reporting problems.</string>
     <string name="offline_mode">Local storage &amp; sync</string>

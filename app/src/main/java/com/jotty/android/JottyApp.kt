@@ -20,7 +20,7 @@ class JottyApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        AppLog.installCrashHandler()
+        AppLog.init(this)
         NetworkConnectivityMonitor.ensureStarted(this)
         runCatching { OfflineSyncWorker.schedule(this) }
             .onFailure { AppLog.d("JottyApp", "Background sync scheduling skipped: ${it.message}") }

@@ -80,7 +80,7 @@ Paths are relative to `app/src/main/java/com/jotty/android/`.
 - **Appearance:** language, theme, palettes, accent hex, reader text size, content padding.
 - **Behavior:** rich note editor, drag reorder for checklists and Kanban, swipe to delete, default note and checklist categories, **Local storage & sync**, **Manage pending** ([OFFLINE_SYNC.md](OFFLINE_SYNC.md)).
 - **Security:** biometric unlock status, auto-prompt on open, remember-passphrase offer, clear all stored passphrases.
-- **Troubleshooting:** export debug logs (the `AppLog` ring buffer, `util/DebugLogExporter.kt`).
+- **Troubleshooting:** export or clear debug logs (`AppLog`'s rotating log file, `util/DebugLogExporter.kt`).
 - **About:** version, changelog, **Check for updates** (see below).
 
 ## Entry points
@@ -98,7 +98,7 @@ Paths are relative to `app/src/main/java/com/jotty/android/`.
 
 ## Diagnostics
 
-- `util/AppLog.kt`: tagged logging into an in-memory ring buffer; `d` also goes to logcat in debug builds. Exported from Settings → Troubleshooting.
+- `util/AppLog.kt`: tagged logging into a rotating file in app-private, non-backed-up storage (`util/PersistentLogStore.kt`: two files of up to 512 KB), so logs survive crashes and restarts. Uncaught exceptions are flushed to the file before the process dies, and each start logs a session marker and, on Android 11+, why the previous process ended (crash, ANR, low memory). `d` also goes to logcat in debug builds. Exported or cleared from Settings → Troubleshooting.
 - HTTP logging (`ApiClient`) only in debug builds.
 - ProGuard keeps Gson, Bouncy Castle and all data model classes (`app/proguard-rules.pro`).
 

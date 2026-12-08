@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Palette
@@ -50,6 +51,7 @@ import com.jotty.android.ui.common.ChangelogDialog
 import com.jotty.android.ui.common.UpdateStatusAlert
 import com.jotty.android.ui.common.UpdateStatusAlertVariant
 import com.jotty.android.ui.common.mainScreenTabContentPadding
+import com.jotty.android.util.AppLog
 import com.jotty.android.util.DebugLogExporter
 import com.jotty.android.util.JottyServerVersion
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +100,7 @@ fun SettingsScreen(
     val pendingLogFile by settingsVm.pendingLogFile.collectAsStateWithLifecycle()
     val logSavedPickerMsg = stringResource(R.string.export_debug_logs_saved_picker)
     val logSavedDownloadsFormat = stringResource(R.string.export_debug_logs_saved_downloads)
+    val logsClearedMessage = stringResource(R.string.clear_debug_logs_done)
     val logSaveFailedMsg = stringResource(R.string.export_debug_logs_save_failed)
     val saveLogLauncher =
         rememberLauncherForActivityResult(
@@ -525,6 +528,32 @@ fun SettingsScreen(
                                             Text(stringResource(R.string.export_debug_logs_action))
                                         }
                                     }
+                                }
+                            },
+                        )
+                        HorizontalDivider()
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.clear_debug_logs)) },
+                            supportingContent = {
+                                Text(
+                                    stringResource(R.string.clear_debug_logs_description),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            },
+                            leadingContent = {
+                                Icon(
+                                    Icons.Default.DeleteSweep,
+                                    contentDescription = stringResource(R.string.clear_debug_logs),
+                                )
+                            },
+                            trailingContent = {
+                                TextButton(
+                                    onClick = {
+                                        AppLog.clear()
+                                        scope.launch { snackbarHostState.showSnackbar(logsClearedMessage) }
+                                    },
+                                ) {
+                                    Text(stringResource(R.string.clear_debug_logs_action))
                                 }
                             },
                         )

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +38,9 @@ import com.jotty.android.data.encryption.NoteEncryption
 import com.jotty.android.data.preferences.SettingsRepository
 import com.jotty.android.ui.common.ChangeCategoryDialog
 import com.jotty.android.ui.common.ListFilterHeader
+import com.jotty.android.ui.common.TagFilterChip
+import com.jotty.android.util.filterNotesForTag
+import com.jotty.android.util.tagCounts
 import com.jotty.android.ui.common.CloneCategoryDialog
 import com.jotty.android.ui.common.ListDetailContainer
 import com.jotty.android.ui.common.ListScreenContent
@@ -107,7 +111,10 @@ fun NotesScreen(
     val noteCategories by vm.noteCategories.collectAsStateWithLifecycle()
     val sortKey by settingsRepository.listSortOption.collectAsStateWithLifecycle(initialValue = "updated")
     val sortOption = ListSortOption.fromKey(sortKey)
-    val sortedNotes = remember(notes, sortOption) { notes.sortedBy(sortOption) }
+    var selectedTag by rememberSaveable { mutableStateOf<String?>(null) }
+    val noteTags = remember(notes) { tagCounts(notes) }
+    val sortedNotes =
+        remember(notes, sortOption, selectedTag) { filterNotesForTag(notes, selectedTag).sortedBy(sortOption) }
     val sessionRevision by NoteDecryptionSession.revision.collectAsStateWithLifecycle()
     val unlockedNoteIds =
         remember(sortedNotes, sessionRevision) {
@@ -276,6 +283,12 @@ fun NotesScreen(
                         selectedCategory = selectedCategory,
                         onClearCategoryFilter = { vm.setSelectedCategory(null) },
                         onCategoryToggle = { vm.toggleCategoryChip(it) },
+                        leadingChip =
+                            if (noteTags.isNotEmpty() || selectedTag != null) {
+                                { TagFilterChip(tags = noteTags, selectedTag = selectedTag, onSelect = { selectedTag = it }) }
+                            } else {
+                                null
+                            },
                     )
 
                     ListScreenContent(
@@ -363,7 +376,8 @@ fun NotesScreen(
                         actions = noteActions,
                         onBack = { vm.setSelectedNote(null) },
                         onUpdate = {
-                            vm.setSelectedNote(it)
+                            // Save responses carry no tags; keep the ones shown until the list reloads.
+                            vm.setSelectedNote(if (it.tags == null) it.copy(tags = note.tags) else it)
                             vm.loadNotes()
                         },
                         onDelete = {

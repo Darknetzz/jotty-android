@@ -322,6 +322,8 @@ data class Note(
     val updatedAt: String,
     /** Set by API when the note is stored encrypted (Jotty server may send this). */
     val encrypted: Boolean? = null,
+    /** `#hashtags` the server found in the content, without the `#`. Null when the server sends none. */
+    val tags: List<String>? = null,
 )
 
 /**
@@ -465,6 +467,46 @@ data class CategoryInfo(
     val path: String,
     val count: Int,
     val level: Int,
+)
+
+// ─── Current user / theme ──────────────────────────────────────────────────
+
+/** GET api/user – the API key owner. Preferences the app does not use are left out. */
+data class CurrentUserResponse(
+    val user: JottyUser? = null,
+)
+
+data class JottyUser(
+    val username: String? = null,
+    val isAdmin: Boolean? = null,
+    val isSuperAdmin: Boolean? = null,
+    /** Path or URL of the avatar image; null when the user has none. */
+    val avatarUrl: String? = null,
+    val lastLogin: String? = null,
+    val encryptionSettings: UserEncryptionSettings? = null,
+)
+
+data class UserEncryptionSettings(
+    /** `xchacha` or `pgp`. */
+    val method: String? = null,
+)
+
+/** GET api/theme (Jotty 1.29+). */
+data class ServerThemeResponse(
+    val data: ServerTheme? = null,
+)
+
+/**
+ * The owner's Jotty theme. Colours are CSS custom properties such as `--background: 12 20 53`
+ * (space separated RGB). With [mode] `system`, [variables] is the light palette and
+ * [darkVariables] the dark one; with `fixed` there is only [variables].
+ */
+data class ServerTheme(
+    val id: String? = null,
+    val name: String? = null,
+    val mode: String? = null,
+    val variables: Map<String, String>? = null,
+    val darkVariables: Map<String, String>? = null,
 )
 
 // ─── Summary ───────────────────────────────────────────────────────────────

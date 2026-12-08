@@ -115,7 +115,8 @@ TipTap for Kanban item descriptions (also 1.27+) is web-only; the server still s
 | Stricter Zod request schemas | Existing create/update bodies still validate; unknown fields (e.g. `originalCategory`) are ignored by the server |
 | Checklist type `task` / `kanban` | Create still sends `task` (accepted); UI treats both as project/Kanban |
 | `GET /api/admin/overview` | Not in Jotty 1.25+; the app no longer calls it, the dashboard uses `GET /api/summary` |
-| Tags / brain / batch / MCP | Not used by the Android client yet |
+| Tags | Notes list tag filter and tag display, from the `tags` field on notes (no `/api/tags` call); nothing shown on servers that send no tags |
+| Brain / batch / MCP | Not used by the Android client yet |
 | Relations / wikilinks | View-mode link taps + optional `GET /api/relations/{id}` (see Notes / Search above) |
 
 ## Jotty 1.29.x (through 1.29.2)
@@ -127,7 +128,8 @@ TipTap for Kanban item descriptions (also 1.27+) is web-only; the server still s
 | Checklist item sort | Simple checklist ⋮ menu (see above) |
 | Note templates | Notes overflow picker (see above) |
 | Live collaboration / HA / MCP agents | Not used by the Android client |
-| `GET /api/theme`, `POST /api/markdown/from-html` | Not used yet |
+| `GET /api/theme` | **Jotty server** theme colour in Appearance; 404/405 on older servers falls back to the default palette |
+| `POST /api/markdown/from-html` | Not used yet |
 | Kanban `assignee` / `agent` | On `/api/kanban/...` and markdown; not exposed on `/api/tasks` item mapper the app uses |
 
 ## Jotty 1.30.x

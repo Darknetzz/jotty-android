@@ -37,6 +37,7 @@ fun ListFilterHeader(
     onCategoryToggle: (String) -> Unit,
     modifier: Modifier = Modifier,
     categoryChipPadding: PaddingValues = PaddingValues(bottom = 8.dp),
+    leadingChip: (@Composable () -> Unit)? = null,
 ) {
     val filterSelectedDesc = stringResource(R.string.cd_filter_selected)
     val filterNotSelectedDesc = stringResource(R.string.cd_filter_not_selected)
@@ -63,12 +64,13 @@ fun ListFilterHeader(
             onSelect = onSortSelect,
         )
     }
-    if (categories.isNotEmpty()) {
+    if (categories.isNotEmpty() || leadingChip != null) {
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = categoryChipPadding,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            leadingChip?.let { chip -> item { chip() } }
             item {
                 val allSelected = selectedCategory == null
                 FilterChip(

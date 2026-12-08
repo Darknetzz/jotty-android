@@ -16,6 +16,7 @@ import com.jotty.android.R
 import com.jotty.android.data.preferences.SettingsRepository
 import com.jotty.android.ui.common.mainScreenTabContentPadding
 import com.jotty.android.ui.theme.DEFAULT_CUSTOM_ACCENT_HEX
+import com.jotty.android.ui.theme.THEME_COLOR_SERVER
 import com.jotty.android.util.AppLocale
 import kotlinx.coroutines.launch
 
@@ -116,6 +117,7 @@ fun AppearanceSettingsScreen(settingsRepository: SettingsRepository) {
                             add("sunset" to R.string.theme_sunset)
                             add("graphite" to R.string.theme_graphite)
                             add("custom" to R.string.theme_custom)
+                            add(THEME_COLOR_SERVER to R.string.theme_server)
                         }.forEach { (value, labelRes) ->
                             FilterChip(
                                 selected = themeColor == value,
@@ -125,6 +127,14 @@ fun AppearanceSettingsScreen(settingsRepository: SettingsRepository) {
                                     }
                                 },
                                 label = { Text(stringResource(labelRes)) },
+                            )
+                        }
+                        if (themeColor == THEME_COLOR_SERVER) {
+                            Text(
+                                stringResource(R.string.theme_server_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                         if (themeColor == "custom") {

@@ -164,6 +164,14 @@ interface JottyApi {
     @GET("api/categories")
     suspend fun getCategories(): CategoriesResponse
 
+    /** The API key owner's profile and preferences (no secrets). */
+    @GET("api/user")
+    suspend fun getCurrentUser(): CurrentUserResponse
+
+    /** The API key owner's theme as CSS custom properties. Jotty 1.29+; 404 on older servers. */
+    @GET("api/theme")
+    suspend fun getTheme(): ServerThemeResponse
+
     /** User summary (notes, checklists, items). Works for all authenticated users. */
     @GET("api/summary")
     suspend fun getSummary(): SummaryResponse

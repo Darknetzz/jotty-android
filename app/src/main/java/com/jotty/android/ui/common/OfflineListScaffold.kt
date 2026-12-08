@@ -241,6 +241,7 @@ fun OfflineListHeader(
     onClearCategoryFilter: () -> Unit,
     onCategoryToggle: (String) -> Unit,
     onOpenPendingSync: () -> Unit,
+    leadingChip: (@Composable () -> Unit)? = null,
 ) {
     Column {
         OfflineConnectivityBanner(
@@ -259,6 +260,7 @@ fun OfflineListHeader(
             onClearCategoryFilter = onClearCategoryFilter,
             onCategoryToggle = onCategoryToggle,
             categoryChipPadding = PaddingValues(vertical = 4.dp),
+            leadingChip = leadingChip,
         )
         ConflictCopiesBanner(conflictCopyCount = sync.conflictCopyCount, onViewCopies = onOpenPendingSync)
         Spacer(modifier = Modifier.height(8.dp))

@@ -17,15 +17,15 @@ An unofficial Android client for [Jotty](https://jotty.page/) — the self-hoste
 ## Features
 
 - **Checklists** — Task lists with progress, inline edit, reorder (buttons or optional drag), and bulk **Check all / Uncheck all / Clear all** per section. **Project / Kanban** boards support column status management, task moves and item fields.
-- **Notes** — Markdown notes with search, category filters, GFM tables and server-hosted images. Markdown editor with toolbar and list continuation, or an optional rich (WYSIWYG) editor. Drafts are autosaved; new notes from server templates.
+- **Notes** — Markdown notes with search, category and tag filters, GFM tables and server-hosted images. Markdown editor with toolbar and list continuation, or an optional rich (WYSIWYG) editor. Drafts are autosaved; new notes from server templates.
 - **Organise and share** — Change category, archive, clone, sort items, and share via Jotty's share links (Jotty 1.29+) or as text.
 - **Offline** — Notes and checklists work without a connection, including when your server is only reachable at home. Changes sync on reconnect; a pending-sync manager shows what is waiting and lets you resolve it.
 - **Multi-instance** — Save several Jotty servers, set a default, assign an accent colour, and add custom HTTP headers (e.g. for reverse-proxy auth).
 - **Encryption** — XChaCha20-Poly1305 encrypt and decrypt in-app; optional biometric unlock for remembered passphrases (PGP-encrypted notes require the [Jotty web app](https://jotty.page/)).
 - **Quick capture** — Home-screen widget for a new note, and "Share to Jotty" from other apps.
-- **Appearance** — System/light/dark theme, colour palettes, custom accent hex, reader text size, and content padding.
+- **Appearance** — System/light/dark theme, colour palettes, custom accent hex, your Jotty server's own theme (Jotty 1.29+), reader text size, and content padding.
 - **Languages** — English and Norwegian Bokmål; follows the phone's language or pick one in Settings.
-- **Settings & dashboard** — Health check, behaviour toggles, server summary, security controls, exportable debug logs, and in-app update check (stable or dev channel).
+- **Settings & dashboard** — Health check, behaviour toggles, server summary and account, security controls, exportable debug logs, and in-app update check (stable or dev channel).
 - **Deep links** — `jotty-android://open/note/{id}` opens a note directly in the app.
 - **Connect** — Works with self-hosted Jotty **1.25.0 or newer** via server URL and API key.
 

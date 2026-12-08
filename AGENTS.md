@@ -78,7 +78,7 @@ Rules that are easy to break:
 - **Conflict copies** (`isConflictCopy`) are device-only until resolved: never push them, and keep them out of the sync's table replace and the dirty queries.
 - **Encrypted notes:** never write plaintext to Room, drafts (`NoteDraftStore`) or logs; the session cache is `NoteDecryptionSession`.
 - **Same-host media** (note images, WYSIWYG) must send `x-api-key` and the instance's custom headers (`util/NoteImageLoader.kt`); custom headers are redacted from debug logs.
-- **Server features newer than 1.25** (shares, templates, sort items, Kanban item fields: Jotty 1.29+) must degrade on older servers: probe first (`util/JottySharingProbe.kt`, `util/KanbanItemFieldsProbe.kt`) or treat 404/405 as "not supported" with a message (templates, sort items). Never add fallbacks for servers older than 1.25.
+- **Server features newer than 1.25** (note tags: 1.28+; shares, templates, sort items, server theme, Kanban item fields: 1.29+) must degrade on older servers: probe first (`util/JottySharingProbe.kt`, `util/KanbanItemFieldsProbe.kt`) or treat 404/405 as "not supported" with a message (templates, sort items). Never add fallbacks for servers older than 1.25.
 
 ## Encryption (Jotty)
 
@@ -118,6 +118,9 @@ Jotty supports two encryption methods; users choose in the web app under **Profi
 | Share target / widget       | `MainActivity.kt` (`ACTION_SEND`, `EXTRA_QUICK_ADD_NOTE`), `widget/QuickAddNoteWidget.kt` |
 | In-app update check         | `data/updates/UpdateChecker.kt`, `BundledChangelog.kt`, `util/ApkInstallHelper.kt`, Settings → About |
 | Note images / tables        | `util/NoteImageLoader.kt`, `NoteImageUrls.kt`, `MarkdownHtmlTables.kt`, `ui/notes/NoteView.kt` |
+| Note tags (filter / display) | `util/NoteTags.kt`, `ui/common/TagFilterChip.kt`, `NoteEntity.tags`, `NotesScreen.kt`, `OfflineEnabledNotesScreen.kt` |
+| Jotty server theme          | `ui/theme/ServerColorScheme.kt`, `util/ServerThemeSync.kt`, `SettingsRepository.serverTheme`, `ui/theme/Theme.kt` |
+| Dashboard / account card    | `ui/settings/DashboardOverviewScreen.kt` (`GET api/summary`, `GET api/user`) |
 | Shared list composables     | `ui/common/ListScreenComponents.kt`   |
 | API/network error messages | `util/ApiErrorHelper.kt`              |
 | Logging / debug log export | `util/AppLog.kt`, `util/DebugLogExporter.kt`; Settings → Troubleshooting, `SettingsScreen.kt` |

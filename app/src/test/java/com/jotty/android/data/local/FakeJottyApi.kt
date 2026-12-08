@@ -10,6 +10,7 @@ import com.jotty.android.data.api.ChecklistItem
 import com.jotty.android.data.api.ChecklistsResponse
 import com.jotty.android.data.api.CreateChecklistRequest
 import com.jotty.android.data.api.CreateNoteRequest
+import com.jotty.android.data.api.CurrentUserResponse
 import com.jotty.android.data.api.HealthResponse
 import com.jotty.android.data.api.JottyApi
 import com.jotty.android.data.api.Note
@@ -17,6 +18,7 @@ import com.jotty.android.data.api.NotesResponse
 import com.jotty.android.data.api.CreateTaskStatusRequest
 import com.jotty.android.data.api.DEFAULT_TASK_STATUSES
 import com.jotty.android.data.api.SuccessResponse
+import com.jotty.android.data.api.ServerThemeResponse
 import com.jotty.android.data.api.SummaryResponse
 import com.jotty.android.data.api.TaskChecklist
 import com.jotty.android.data.api.TaskResponse
@@ -165,6 +167,10 @@ internal class FakeJottyApi(
     override suspend fun deleteNote(noteId: String): SuccessResponse = deleteNoteResult(noteId)
 
     override suspend fun getCategories() = CategoriesResponse(Categories(notes = emptyList(), checklists = emptyList()))
+
+    override suspend fun getCurrentUser(): CurrentUserResponse = CurrentUserResponse()
+
+    override suspend fun getTheme(): ServerThemeResponse = ServerThemeResponse()
 
     override suspend fun getSummary() = SummaryResponse()
 

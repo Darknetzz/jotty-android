@@ -11,6 +11,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,12 +48,16 @@ class MainActivity : FragmentActivity() {
             val themeCustomTintedBackgrounds by settingsRepository.themeCustomTintedBackgrounds.collectAsStateWithLifecycle(
                 initialValue = false,
             )
+            val currentInstanceId by settingsRepository.currentInstanceId.collectAsStateWithLifecycle(initialValue = null)
+            val serverTheme by remember(currentInstanceId) { settingsRepository.serverTheme(currentInstanceId) }
+                .collectAsStateWithLifecycle(initialValue = null)
             val readerTextScale by settingsRepository.readerTextScale.collectAsStateWithLifecycle(initialValue = 1.0f)
             JottyTheme(
                 themeMode = themeMode,
                 themeColor = themeColor,
                 themeCustomAccentHex = themeCustomAccentHex,
                 themeCustomTintedBackgrounds = themeCustomTintedBackgrounds,
+                serverTheme = serverTheme,
             ) {
                 ProvideReducedMotion(settingsRepository = settingsRepository) {
                     CompositionLocalProvider(LocalReaderTextScale provides readerTextScale) {

@@ -10,6 +10,7 @@ import androidx.compose.material.icons.automirrored.filled.Note
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +44,9 @@ import com.jotty.android.ui.common.ListDetailContainer
 import com.jotty.android.ui.common.ListScreenContent
 import com.jotty.android.ui.common.CategoryFilterEmptySnackbarEffect
 import com.jotty.android.ui.common.OfflineListHeader
+import com.jotty.android.ui.common.TagFilterChip
+import com.jotty.android.util.filterNotesForTag
+import com.jotty.android.util.tagCounts
 import com.jotty.android.ui.common.PersistedCategoryFilterEffect
 import com.jotty.android.ui.common.rememberOfflineListSync
 import com.jotty.android.ui.common.rememberStaleListWhileRefresh
@@ -130,7 +134,12 @@ fun OfflineEnabledNotesScreen(
     val filteredNotes by vm.filteredNotes.collectAsStateWithLifecycle()
     val sortKey by settingsRepository.listSortOption.collectAsStateWithLifecycle(initialValue = "updated")
     val sortOption = ListSortOption.fromKey(sortKey)
-    val sortedNotes = remember(filteredNotes, sortOption) { filteredNotes.sortedBy(sortOption) }
+    var selectedTag by rememberSaveable { mutableStateOf<String?>(null) }
+    val noteTags = remember(filteredNotes) { tagCounts(filteredNotes) }
+    val sortedNotes =
+        remember(filteredNotes, sortOption, selectedTag) {
+            filterNotesForTag(filteredNotes, selectedTag).sortedBy(sortOption)
+        }
     val snackbarHostState = remember { SnackbarHostState() }
     val sync =
         rememberOfflineListSync(
@@ -387,6 +396,12 @@ fun OfflineEnabledNotesScreen(
                         onClearCategoryFilter = { vm.setSelectedCategory(null) },
                         onCategoryToggle = { vm.toggleCategoryChip(it, notes) },
                         onOpenPendingSync = onOpenPendingSync,
+                        leadingChip =
+                            if (noteTags.isNotEmpty() || selectedTag != null) {
+                                { TagFilterChip(tags = noteTags, selectedTag = selectedTag, onSelect = { selectedTag = it }) }
+                            } else {
+                                null
+                            },
                     )
 
                     // Notes list

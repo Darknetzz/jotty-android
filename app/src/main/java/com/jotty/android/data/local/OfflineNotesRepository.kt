@@ -701,7 +701,7 @@ class OfflineNotesRepository(
                 if (response.success) {
                     // Swap the local temporary ID for the server-assigned ID.
                     localToServerIdRemap[current.id] = response.data.id
-                    val entity = response.data.toEntity(instanceId, isDirty = false)
+                    val entity = response.data.toEntity(instanceId, isDirty = false, fallbackTags = current.tags)
                     database.withTransaction {
                         noteDao.deleteNote(current.id)
                         noteDao.insertNote(entity)
@@ -719,7 +719,7 @@ class OfflineNotesRepository(
                     )
                 val response = api.updateNote(current.id, request)
                 if (response.success) {
-                    val entity = response.data.toEntity(instanceId, isDirty = false)
+                    val entity = response.data.toEntity(instanceId, isDirty = false, fallbackTags = current.tags)
                     noteDao.insertNote(entity)
                     AppLog.d("OfflineNotesRepository", "Note updated on server: ${current.id}")
                     return entity

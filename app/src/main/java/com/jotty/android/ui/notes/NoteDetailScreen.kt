@@ -84,6 +84,7 @@ import com.jotty.android.ui.common.ConfirmDeleteDialog
 import com.jotty.android.ui.common.DeleteDropdownMenuItem
 import com.jotty.android.ui.common.MainNestedScaffoldContentWindowInsets
 import com.jotty.android.ui.common.NoteDetailDateSubtitle
+import com.jotty.android.ui.common.NoteTagsLine
 import com.jotty.android.ui.common.ShareDropdownMenuItem
 import com.jotty.android.ui.common.ShareServerDialog
 import com.jotty.android.util.JottyItemRef
@@ -95,6 +96,7 @@ import com.jotty.android.util.formatNoteDate
 import com.jotty.android.util.noteContentContainsRawHtml
 import com.jotty.android.util.noteNeedsRichEditor
 import com.jotty.android.util.prepareWysiwygHtmlForMarkdown
+import com.jotty.android.util.tagList
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -1011,6 +1013,14 @@ internal fun NoteDetailScreen(
                             NoteDetailDateSubtitle(
                                 updatedAtText = stringResource(R.string.note_updated_label, noteUpdatedLabel),
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                        val noteTags = remember(note.tags) { note.tagList() }
+                        if (noteTags.isNotEmpty()) {
+                            NoteTagsLine(
+                                tags = noteTags,
+                                maxLines = 2,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                             )
                         }
                         if (isEncrypted && isDecrypted) {

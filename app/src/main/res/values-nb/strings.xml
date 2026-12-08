@@ -811,4 +811,14 @@
     <string name="biometric_enrollment_changed_message_one">Fingeravtrykk- eller ansiktsopplåsingen på enheten ble endret. Av sikkerhetshensyn ble den lagrede passfrasen for 1 notat fjernet. Skriv inn passfrasen for notatet for å dekryptere det, så kan du lagre den med biometri igjen.</string>
     <string name="biometric_enrollment_changed_message_many">Fingeravtrykk- eller ansiktsopplåsingen på enheten ble endret. Av sikkerhetshensyn ble %1$d lagrede passfraser fjernet. Skriv inn passfrasen for hvert notat for å dekryptere det, så kan du lagre med biometri igjen.</string>
     <string name="clear">Fjern</string>
+    <string name="theme_server">Jotty-server</string>
+    <string name="theme_server_hint">Bruker fargene fra temaet du har valgt i Jotty på gjeldende server (Jotty 1.29 eller nyere). Et fast Jotty-tema bestemmer selv lyst eller mørkt. Standardtemaet brukes til fargene er lastet, og på eldre servere.</string>
+    <string name="tags_filter_label">Emneknagger</string>
+    <string name="tags_filter_all">Alle emneknagger</string>
+    <string name="dashboard_account_section_title">Konto</string>
+    <string name="account_role_owner">Systemeier</string>
+    <string name="account_role_admin">Administrator</string>
+    <string name="account_role_user">Bruker</string>
+    <string name="account_encryption_label">Kryptering</string>
+    <string name="account_last_login_label">Sist innlogget</string>
 </resources>

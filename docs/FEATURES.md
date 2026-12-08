@@ -32,6 +32,7 @@ Paths are relative to `app/src/main/java/com/jotty/android/`.
 
 **List screen**
 - Search, category filter chips including **Archived**, pull to refresh, empty and error states.
+- **Tags:** a **Tags** chip before the category chips opens a menu of the tags on the listed notes with note counts; picking one keeps the notes with that tag or one nested under it (`home` also matches `home/garden`). Cards and the note view show the note's tags. Tags are read from the `tags` field of the notes the server returns (its `#hashtags`, Jotty 1.28+) and stored in Room, so the filter works offline; the app never calls `/api/tags`. A note edited offline keeps its old tags until it syncs. The chip is hidden when no note has tags (`util/NoteTags.kt`, `ui/common/TagFilterChip.kt`).
 - **+**, the home-screen widget and the Android share sheet all create an "Untitled" note in the default category and open it in the editor.
 - Overflow **New from template** (online, Jotty 1.29+): `GET /api/templates`, then create with `templateId`.
 - Swipe a card left to delete (off by default; Settings → Behavior).
@@ -75,9 +76,9 @@ Paths are relative to `app/src/main/java/com/jotty/android/`.
 
 ## Settings
 
-- **Overview:** dashboard from `api/summary`, health check (`api/health`).
+- **Overview:** dashboard from `api/summary` plus an **Account** card from `GET api/user` (avatar, username, role, encryption method, last login), health check (`api/health`). The avatar loads through the instance's image loader; without one the initials are shown.
 - **Manage instances**, **Manage categories** (browse-only notes and checklist categories from `GET api/categories`; also in list overflow menus).
-- **Appearance:** language, theme, palettes, accent hex, reader text size, content padding.
+- **Appearance:** language, theme, palettes, accent hex, reader text size, content padding. Theme colour **Jotty server** uses the theme chosen in Jotty on the current instance (`GET api/theme`, Jotty 1.29+), mapped to Material colours in `ui/theme/ServerColorScheme.kt`. It is cached per instance in DataStore (`SettingsRepository.serverTheme`) and refreshed on start, on instance switch and when selected (`util/ServerThemeSync.kt`). A fixed Jotty theme overrides light/dark mode; a `system` one follows it. With nothing cached, or on a 404/405, the default palette is used.
 - **Behavior:** rich note editor, drag reorder for checklists and Kanban, swipe to delete, default note and checklist categories, **Local storage & sync**, **Manage pending** ([OFFLINE_SYNC.md](OFFLINE_SYNC.md)).
 - **Security:** biometric unlock status, auto-prompt on open, remember-passphrase offer, clear all stored passphrases.
 - **Troubleshooting:** export or clear debug logs (`AppLog`'s rotating log file, `util/DebugLogExporter.kt`).

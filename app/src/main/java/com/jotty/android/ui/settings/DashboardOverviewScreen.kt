@@ -1,11 +1,14 @@
 package com.jotty.android.ui.settings
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.*
@@ -14,30 +17,47 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.ImageLoader
+import coil.request.ImageRequest
 import com.jotty.android.R
 import com.jotty.android.data.api.JottyApi
+import com.jotty.android.data.api.JottyUser
 import com.jotty.android.data.api.SummaryData
 import com.jotty.android.data.preferences.SettingsRepository
 import com.jotty.android.ui.common.EmptyState
 import com.jotty.android.ui.common.LoadingState
 import com.jotty.android.ui.common.mainScreenTabContentPadding
+import com.jotty.android.util.ListDateFormat
+import com.jotty.android.util.formatNoteListDate
+import com.jotty.android.util.resolveNoteImageUrl
 import kotlinx.coroutines.launch
 
 @Composable
 fun DashboardOverviewScreen(
     api: JottyApi?,
     settingsRepository: SettingsRepository,
+    serverUrl: String? = null,
+    imageLoader: ImageLoader? = null,
 ) {
     val scope = rememberCoroutineScope()
     val contentPaddingMode by settingsRepository.contentPaddingMode.collectAsStateWithLifecycle(initialValue = "comfortable")
     val contentVerticalDp = if (contentPaddingMode == "compact") 8 else 16
     var summary by remember { mutableStateOf<SummaryData?>(null) }
+    var user by remember { mutableStateOf<JottyUser?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
     var initialLoadDone by remember { mutableStateOf(false) }
 
@@ -48,6 +68,12 @@ fun DashboardOverviewScreen(
                 summary =
                     try {
                         api?.getSummary()?.summary
+                    } catch (_: Exception) {
+                        null
+                    }
+                user =
+                    try {
+                        api?.getCurrentUser()?.user
                     } catch (_: Exception) {
                         null
                     }
@@ -62,7 +88,7 @@ fun DashboardOverviewScreen(
         refreshDashboard(showRefreshingIndicator = false)
     }
 
-    val hasContent = dashboardHasVisibleContent(summary)
+    val hasContent = dashboardHasVisibleContent(summary) || user?.username != null
     val pullRefreshState = rememberPullToRefreshState()
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -95,7 +121,11 @@ fun DashboardOverviewScreen(
                             .verticalScroll(rememberScrollState()),
                 ) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    summary?.let { DashboardSummaryCard(it) }
+                    user?.takeIf { it.username != null }?.let {
+                        AccountCard(user = it, serverUrl = serverUrl, imageLoader = imageLoader)
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    summary?.let { DashboardSummaryCard(it, showUsername = user?.username == null) }
                     Spacer(modifier = Modifier.height(32.dp))
                 }
         }
@@ -110,7 +140,10 @@ private fun dashboardHasVisibleContent(summary: SummaryData?): Boolean {
 }
 
 @Composable
-private fun DashboardSummaryCard(summary: SummaryData) {
+private fun DashboardSummaryCard(
+    summary: SummaryData,
+    showUsername: Boolean,
+) {
     val notesTotal = summary.notes?.total ?: 0
     val listsTotal = summary.checklists?.total ?: 0
     val items = summary.items
@@ -129,7 +162,7 @@ private fun DashboardSummaryCard(summary: SummaryData) {
                 text = stringResource(R.string.dashboard_personal_section_title),
                 icon = Icons.Default.Person,
             )
-            summary.username?.let { u ->
+            summary.username?.takeIf { showUsername }?.let { u ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -184,6 +217,135 @@ private fun DashboardSummaryCard(summary: SummaryData) {
         }
     }
 }
+
+/** Who the API key belongs to: avatar, username, role, encryption method and last login. */
+@Composable
+private fun AccountCard(
+    user: JottyUser,
+    serverUrl: String?,
+    imageLoader: ImageLoader?,
+) {
+    val context = LocalContext.current
+    val username = user.username.orEmpty()
+    val avatar = rememberAvatar(user.avatarUrl, serverUrl, imageLoader)
+    val role =
+        stringResource(
+            when {
+                user.isSuperAdmin == true -> R.string.account_role_owner
+                user.isAdmin == true -> R.string.account_role_admin
+                else -> R.string.account_role_user
+            },
+        )
+    val encryptionMethod =
+        when (user.encryptionSettings?.method?.lowercase()) {
+            "xchacha" -> "XChaCha20-Poly1305"
+            "pgp" -> "PGP"
+            else -> null
+        }
+    val lastLogin =
+        user.lastLogin
+            ?.takeIf { it.isNotBlank() }
+            ?.let { formatNoteListDate(context, it, ListDateFormat.RELATIVE) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SectionTitleRow(
+                text = stringResource(R.string.dashboard_account_section_title),
+                icon = Icons.Default.AccountCircle,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (avatar != null) {
+                        Image(
+                            bitmap = avatar,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Text(
+                            username.take(2).uppercase(),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+                Column {
+                    Text(
+                        username,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        role,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (encryptionMethod != null || lastLogin != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+            }
+            encryptionMethod?.let { AccountDetailRow(stringResource(R.string.account_encryption_label), it) }
+            lastLogin?.let { AccountDetailRow(stringResource(R.string.account_last_login_label), it) }
+        }
+    }
+}
+
+@Composable
+private fun AccountDetailRow(
+    label: String,
+    value: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Loads the avatar through the instance's image loader (API key and custom headers); null until loaded or on failure. */
+@Composable
+private fun rememberAvatar(
+    avatarUrl: String?,
+    serverUrl: String?,
+    imageLoader: ImageLoader?,
+): ImageBitmap? {
+    val context = LocalContext.current
+    val avatar by produceState<ImageBitmap?>(initialValue = null, avatarUrl, serverUrl, imageLoader) {
+        value =
+            if (avatarUrl.isNullOrBlank() || imageLoader == null) {
+                null
+            } else {
+                val request =
+                    ImageRequest.Builder(context)
+                        .data(resolveNoteImageUrl(avatarUrl, serverUrl))
+                        .size(AVATAR_SIZE_PX)
+                        .allowHardware(false)
+                        .build()
+                imageLoader.execute(request).drawable?.toBitmap()?.asImageBitmap()
+            }
+    }
+    return avatar
+}
+
+private const val AVATAR_SIZE_PX = 176
 
 @Composable
 private fun DashboardBreakdown(

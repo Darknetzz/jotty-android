@@ -50,7 +50,9 @@ import com.jotty.android.ui.setup.SetupScreen
 import com.jotty.android.ui.sync.ConflictMergeScreen
 import com.jotty.android.ui.sync.PendingSyncDetailScreen
 import com.jotty.android.ui.sync.PendingSyncScreen
+import com.jotty.android.ui.theme.THEME_COLOR_SERVER
 import com.jotty.android.util.createNoteImageLoader
+import com.jotty.android.util.refreshServerTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -183,6 +185,15 @@ fun MainScreen(
                 null
             }
         }
+
+    // Keep the cached Jotty theme fresh while the "Jotty server" theme colour is selected.
+    val themeColor by settingsRepository.themeColor.collectAsStateWithLifecycle(initialValue = "default")
+    LaunchedEffect(api, currentInstance?.id, themeColor) {
+        val instanceId = currentInstance?.id
+        if (themeColor == THEME_COLOR_SERVER && api != null && instanceId != null) {
+            refreshServerTheme(api, settingsRepository, instanceId)
+        }
+    }
 
     val mainRoutes = listOf(MainRoute.Checklists, MainRoute.Notes, MainRoute.Settings)
     val showBottomBar = currentRoute in mainRoutes.map { it.route }
@@ -476,6 +487,8 @@ fun MainScreen(
                             DashboardOverviewScreen(
                                 api = dashboardApi,
                                 settingsRepository = settingsRepository,
+                                serverUrl = serverUrl,
+                                imageLoader = imageLoader,
                             )
                         } else {
                             LoadingState(Modifier.fillMaxSize(), stringResource(R.string.loading))

@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.jotty.android.data.api.AddItemRequest
-import com.jotty.android.data.api.AdminOverviewResponse
 import com.jotty.android.data.api.ApiResponse
 import com.jotty.android.data.api.Categories
 import com.jotty.android.data.api.CategoriesResponse
@@ -189,8 +188,6 @@ private class MinimalChecklistApi : JottyApi {
 
     override suspend fun getCategories(): CategoriesResponse =
         CategoriesResponse(Categories(notes = emptyList(), checklists = emptyList()))
-
-    override suspend fun getAdminOverview(): AdminOverviewResponse = AdminOverviewResponse()
 
     override suspend fun getSummary(): SummaryResponse = SummaryResponse()
 

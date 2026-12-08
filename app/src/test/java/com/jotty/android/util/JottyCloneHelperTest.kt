@@ -1,7 +1,6 @@
 package com.jotty.android.util
 
 import com.jotty.android.data.api.AddItemRequest
-import com.jotty.android.data.api.AdminOverviewResponse
 import com.jotty.android.data.api.ApiResponse
 import com.jotty.android.data.api.CategoriesResponse
 import com.jotty.android.data.api.Checklist
@@ -296,8 +295,6 @@ class JottyCloneHelperTest {
         override suspend fun deleteNote(noteId: String): SuccessResponse = unsupported()
 
         override suspend fun getCategories(): CategoriesResponse = unsupported()
-
-        override suspend fun getAdminOverview(): AdminOverviewResponse = unsupported()
 
         override suspend fun getSummary(): SummaryResponse = unsupported()
 

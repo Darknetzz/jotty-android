@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Person
@@ -22,7 +21,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jotty.android.R
-import com.jotty.android.data.api.AdminOverviewResponse
 import com.jotty.android.data.api.JottyApi
 import com.jotty.android.data.api.SummaryData
 import com.jotty.android.data.preferences.SettingsRepository
@@ -30,7 +28,6 @@ import com.jotty.android.ui.common.EmptyState
 import com.jotty.android.ui.common.LoadingState
 import com.jotty.android.ui.common.mainScreenTabContentPadding
 import kotlinx.coroutines.launch
-import retrofit2.HttpException
 
 @Composable
 fun DashboardOverviewScreen(
@@ -40,7 +37,6 @@ fun DashboardOverviewScreen(
     val scope = rememberCoroutineScope()
     val contentPaddingMode by settingsRepository.contentPaddingMode.collectAsStateWithLifecycle(initialValue = "comfortable")
     val contentVerticalDp = if (contentPaddingMode == "compact") 8 else 16
-    var adminOverview by remember { mutableStateOf<AdminOverviewResponse?>(null) }
     var summary by remember { mutableStateOf<SummaryData?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
     var initialLoadDone by remember { mutableStateOf(false) }
@@ -49,23 +45,12 @@ fun DashboardOverviewScreen(
         scope.launch {
             if (showRefreshingIndicator) isRefreshing = true
             try {
-                api?.let { a ->
+                summary =
                     try {
-                        summary = a.getSummary().summary
+                        api?.getSummary()?.summary
                     } catch (_: Exception) {
-                        summary = null
+                        null
                     }
-                    try {
-                        adminOverview = a.getAdminOverview()
-                    } catch (e: HttpException) {
-                        if (e.code() != 403) adminOverview = null
-                    } catch (_: Exception) {
-                        adminOverview = null
-                    }
-                } ?: run {
-                    summary = null
-                    adminOverview = null
-                }
             } finally {
                 initialLoadDone = true
                 if (showRefreshingIndicator) isRefreshing = false
@@ -77,7 +62,7 @@ fun DashboardOverviewScreen(
         refreshDashboard(showRefreshingIndicator = false)
     }
 
-    val hasContent = dashboardHasVisibleContent(summary, adminOverview)
+    val hasContent = dashboardHasVisibleContent(summary)
     val pullRefreshState = rememberPullToRefreshState()
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -111,29 +96,17 @@ fun DashboardOverviewScreen(
                 ) {
                     Spacer(modifier = Modifier.height(8.dp))
                     summary?.let { DashboardSummaryCard(it) }
-                    if (summary != null && adminOverview != null) Spacer(modifier = Modifier.height(8.dp))
-                    adminOverview?.let { AdminOverviewCard(it) }
                     Spacer(modifier = Modifier.height(32.dp))
                 }
         }
     }
 }
 
-private fun dashboardHasVisibleContent(
-    summary: SummaryData?,
-    adminOverview: AdminOverviewResponse?,
-): Boolean {
-    summary?.let {
-        val notesTotal = it.notes?.total ?: 0
-        val listsTotal = it.checklists?.total ?: 0
-        if (notesTotal > 0 || listsTotal > 0 || it.items != null || it.tasks != null || it.username != null) {
-            return true
-        }
-    }
-    adminOverview?.let {
-        if (it.users != null || it.checklists != null || it.notes != null) return true
-    }
-    return false
+private fun dashboardHasVisibleContent(summary: SummaryData?): Boolean {
+    summary ?: return false
+    val notesTotal = summary.notes?.total ?: 0
+    val listsTotal = summary.checklists?.total ?: 0
+    return notesTotal > 0 || listsTotal > 0 || summary.items != null || summary.tasks != null || summary.username != null
 }
 
 @Composable
@@ -254,34 +227,6 @@ private fun DashboardBreakdown(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun AdminOverviewCard(overview: AdminOverviewResponse) {
-    val hasAny = overview.users != null || overview.checklists != null || overview.notes != null
-    if (!hasAny) return
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionTitleRow(
-                text = stringResource(R.string.dashboard_admin_section_title),
-                icon = Icons.Default.AdminPanelSettings,
-            )
-            DashboardStatGrid(
-                chips =
-                    buildList {
-                        overview.users?.let { add(stringResource(R.string.stat_users) to it) }
-                        overview.checklists?.let { add(stringResource(R.string.stat_checklists) to it) }
-                        overview.notes?.let { add(stringResource(R.string.stat_notes) to it) }
-                    },
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            )
         }
     }
 }

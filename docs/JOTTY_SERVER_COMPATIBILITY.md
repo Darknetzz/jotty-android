@@ -114,7 +114,7 @@ TipTap for Kanban item descriptions (also 1.27+) is web-only; the server still s
 |------------|------------------|
 | Stricter Zod request schemas | Existing create/update bodies still validate; unknown fields (e.g. `originalCategory`) are ignored by the server |
 | Checklist type `task` / `kanban` | Create still sends `task` (accepted); UI treats both as project/Kanban |
-| `GET /api/admin/overview` | Removed upstream; dashboard already ignores failure and uses `GET /api/summary` |
+| `GET /api/admin/overview` | Not in Jotty 1.25+; the app no longer calls it, the dashboard uses `GET /api/summary` |
 | Tags / brain / batch / MCP | Not used by the Android client yet |
 | Relations / wikilinks | View-mode link taps + optional `GET /api/relations/{id}` (see Notes / Search above) |
 

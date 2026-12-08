@@ -2,7 +2,6 @@ package com.jotty.android.data.local
 
 import com.jotty.android.data.api.API_CATEGORY_UNCATEGORIZED
 import com.jotty.android.data.api.AddItemRequest
-import com.jotty.android.data.api.AdminOverviewResponse
 import com.jotty.android.data.api.ApiResponse
 import com.jotty.android.data.api.Categories
 import com.jotty.android.data.api.CategoriesResponse
@@ -166,8 +165,6 @@ internal class FakeJottyApi(
     override suspend fun deleteNote(noteId: String): SuccessResponse = deleteNoteResult(noteId)
 
     override suspend fun getCategories() = CategoriesResponse(Categories(notes = emptyList(), checklists = emptyList()))
-
-    override suspend fun getAdminOverview(): AdminOverviewResponse = AdminOverviewResponse()
 
     override suspend fun getSummary() = SummaryResponse()
 

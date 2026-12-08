@@ -19,6 +19,8 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 ### Fixed
 
+- **Dashboard: failing request removed** — The dashboard overview asked the server for an admin overview (`/api/admin/overview`) that no supported Jotty version (1.25+) provides, so every refresh made a request that failed with 404 and the "Server overview" card never appeared. The request and the card are gone; the summary is unchanged.
+
 - **Debug logs lost after a crash** — Debug logs were only kept in memory, so after a crash (or when Android closed the app in the background) an export only showed the latest start and never the crash itself. Logs are now kept on the device across restarts (about 1 MB, oldest lines removed first), a crash is written to the log before the app closes, and each start notes why the app last closed (crash, not responding, low memory; Android 11+). **Settings → Troubleshooting** has a new **Clear debug logs** button ([#127](https://github.com/Darknetzz/jotty-android/issues/127)).
 
 - **Checklists not showing changes made elsewhere** — A checklist changed in the Jotty web app or through the API (an item added or edited, for example) kept showing its old content until you pulled to refresh. The app now checks the server when you open a checklist or return to it or to the list, and every 30 seconds while a checklist is open, and shows the new content if the server's copy is newer. Changes you have not synced yet are never overwritten, and nothing is fetched while offline. With local storage & sync on, one checklist that fails to sync also no longer stops the other checklists from being refreshed.

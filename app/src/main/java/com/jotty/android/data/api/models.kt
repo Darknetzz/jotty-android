@@ -467,15 +467,7 @@ data class CategoryInfo(
     val level: Int,
 )
 
-// ─── Admin / Summary ───────────────────────────────────────────────────────
-
-/** Admin dashboard overview (only returned for admin users). May not exist on all servers. */
-data class AdminOverviewResponse(
-    val users: Int? = null,
-    val checklists: Int? = null,
-    val notes: Int? = null,
-    val version: String? = null,
-)
+// ─── Summary ───────────────────────────────────────────────────────────────
 
 /** GET api/summary – user summary (notes, checklists, items). Used for dashboard overview. */
 data class SummaryResponse(

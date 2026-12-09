@@ -53,6 +53,7 @@ import com.jotty.android.ui.common.MainTabTopBarState
 import com.jotty.android.ui.common.RegisterMainTabTopBar
 import com.jotty.android.ui.common.SwipeToDeleteContainer
 import com.jotty.android.ui.common.mainScreenTabContentPadding
+import com.jotty.android.ui.common.saveFailedMessage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -129,7 +130,7 @@ fun NotesScreen(
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val saveFailedMsg = stringResource(R.string.save_failed)
+    val saveFailedMsg = saveFailedMessage()
     val deleteFailedMsg = stringResource(R.string.delete_failed)
     val noteNotFoundMsg = stringResource(R.string.note_not_found)
     val linkedItemNotFoundMsg = stringResource(R.string.linked_item_not_found)

@@ -18,6 +18,7 @@ import com.jotty.android.util.ApiErrorHelper
 import com.jotty.android.util.buildReplaceItemsOps
 import com.jotty.android.util.AppLog
 import com.jotty.android.util.isServerUnreachable
+import com.jotty.android.util.shouldKeepLocally
 import com.jotty.android.util.sendBulkOp
 import com.jotty.android.util.updateChecklistItemDescription
 import com.jotty.android.util.updateChecklistItemRichFields
@@ -603,19 +604,19 @@ class OfflineChecklistsRepository(
         try {
             remote()
         } catch (e: Exception) {
-            if (!e.isServerUnreachable()) throw e
-            AppLog.d(TAG, "Server unreachable — ${op.type} saved locally: ${e.message}")
-            runtime.reportServerUnreachable()
+            if (!e.shouldKeepLocally()) throw e
+            AppLog.d(TAG, "Server unavailable — ${op.type} saved locally: ${e.message}")
+            if (e.isServerUnreachable()) runtime.reportServerUnreachable()
             return applyOpLocally(resolvedId, op, trySync = false)
         }
         return try {
             refreshFromServer(resolvedId)
         } catch (e: Exception) {
-            if (!e.isServerUnreachable()) throw e
+            if (!e.shouldKeepLocally()) throw e
             // The server already applied this change; mirror it locally without queueing a
             // replay, which would apply it twice (e.g. a duplicated item).
-            AppLog.d(TAG, "Server unreachable after ${op.type} — mirrored locally: ${e.message}")
-            runtime.reportServerUnreachable()
+            AppLog.d(TAG, "Server unavailable after ${op.type} — mirrored locally: ${e.message}")
+            if (e.isServerUnreachable()) runtime.reportServerUnreachable()
             applyOpLocally(resolvedId, op, queueForReplay = false, trySync = false)
         }
     }
@@ -626,9 +627,9 @@ class OfflineChecklistsRepository(
         try {
             syncMutex.withLock { syncDeletedChecklistLocked(id) }
         } catch (e: Exception) {
-            if (!e.isServerUnreachable()) throw e
-            AppLog.d(TAG, "Server unreachable — checklist delete queued: ${e.message}")
-            runtime.reportServerUnreachable()
+            if (!e.shouldKeepLocally()) throw e
+            AppLog.d(TAG, "Server unavailable — checklist delete queued: ${e.message}")
+            if (e.isServerUnreachable()) runtime.reportServerUnreachable()
         }
     }
 
@@ -729,21 +730,21 @@ class OfflineChecklistsRepository(
                             sent++
                         }
                     } catch (e: Exception) {
-                        if (!e.isServerUnreachable()) {
+                        if (!e.shouldKeepLocally()) {
                             // Show what the server did apply before reporting the failure.
                             runCatching { refreshFromServer(resolvedId) }
                             throw e
                         }
-                        AppLog.d(TAG, "Server unreachable after $sent/${ops.size} bulk ops — rest saved locally")
-                        runtime.reportServerUnreachable()
+                        AppLog.d(TAG, "Server unavailable after $sent/${ops.size} bulk ops — rest saved locally")
+                        if (e.isServerUnreachable()) runtime.reportServerUnreachable()
                         applyOpsLocally(resolvedId, ops.take(sent), queueForReplay = false, trySync = false)
                         return@withItemMutation applyOpsLocally(resolvedId, ops.drop(sent), trySync = false)
                     }
                     try {
                         refreshFromServer(resolvedId)
                     } catch (e: Exception) {
-                        if (!e.isServerUnreachable()) throw e
-                        runtime.reportServerUnreachable()
+                        if (!e.shouldKeepLocally()) throw e
+                        if (e.isServerUnreachable()) runtime.reportServerUnreachable()
                         applyOpsLocally(resolvedId, ops, queueForReplay = false, trySync = false)
                     }
                 }

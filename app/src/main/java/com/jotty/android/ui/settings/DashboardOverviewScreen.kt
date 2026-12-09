@@ -44,6 +44,9 @@ import com.jotty.android.ui.common.mainScreenTabContentPadding
 import com.jotty.android.util.ListDateFormat
 import com.jotty.android.util.formatNoteListDate
 import com.jotty.android.util.resolveNoteImageUrl
+import com.jotty.android.ui.common.ErrorState
+import com.jotty.android.util.ApiErrorHelper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -60,23 +63,33 @@ fun DashboardOverviewScreen(
     var user by remember { mutableStateOf<JottyUser?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
     var initialLoadDone by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
 
     fun refreshDashboard(showRefreshingIndicator: Boolean) {
         scope.launch {
             if (showRefreshingIndicator) isRefreshing = true
             try {
+                var error: Exception? = null
                 summary =
                     try {
                         api?.getSummary()?.summary
-                    } catch (_: Exception) {
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        error = e
                         null
                     }
                 user =
                     try {
                         api?.getCurrentUser()?.user
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (_: Exception) {
+                        // Optional (older servers); the summary's error is the one worth showing.
                         null
                     }
+                loadError = error?.let { ApiErrorHelper.userMessage(context, it) }
             } finally {
                 initialLoadDone = true
                 if (showRefreshingIndicator) isRefreshing = false
@@ -98,6 +111,12 @@ fun DashboardOverviewScreen(
         when {
             !initialLoadDone && !hasContent ->
                 LoadingState(Modifier.fillMaxSize(), stringResource(R.string.loading))
+            initialLoadDone && !hasContent && loadError != null ->
+                ErrorState(
+                    message = loadError.orEmpty(),
+                    onRetry = { refreshDashboard(showRefreshingIndicator = true) },
+                    modifier = Modifier.fillMaxSize(),
+                )
             initialLoadDone && !hasContent ->
                 Box(
                     modifier =

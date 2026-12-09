@@ -13,6 +13,7 @@ import com.jotty.android.data.api.normalizedForClient
 import com.jotty.android.util.ApiErrorHelper
 import com.jotty.android.util.AppLog
 import com.jotty.android.util.isServerUnreachable
+import com.jotty.android.util.shouldKeepLocally
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -502,13 +503,13 @@ class OfflineNotesRepository(
                     val synced = push?.getOrNull()
                     return@withContext when {
                         synced != null -> Result.success(synced.toNote())
-                        error != null && error.isServerUnreachable() -> {
+                        error != null && error.shouldKeepLocally() -> {
                             // Saved in Room and still dirty: same outcome as editing offline (#115).
                             AppLog.d(
                                 "OfflineNotesRepository",
-                                "Server unreachable — note $resolvedId kept for later sync: ${error.message}",
+                                "Server unavailable — note $resolvedId kept for later sync: ${error.message}",
                             )
-                            runtime.reportServerUnreachable()
+                            if (error.isServerUnreachable()) runtime.reportServerUnreachable()
                             Result.success(updated.toNote())
                         }
                         else -> {

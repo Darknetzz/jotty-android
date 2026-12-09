@@ -72,6 +72,7 @@ import com.jotty.android.ui.common.RefreshOnResumeEffect
 import com.jotty.android.ui.common.RegisterMainTabTopBar
 import com.jotty.android.ui.common.SwipeToDeleteContainer
 import com.jotty.android.ui.common.mainScreenTabContentPadding
+import com.jotty.android.ui.common.saveFailedMessage
 import com.jotty.android.ui.common.rememberListScreenState
 import com.jotty.android.ui.common.ShareServerDialog
 import com.jotty.android.util.ApiErrorHelper
@@ -156,7 +157,7 @@ fun OfflineEnabledChecklistsScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val saveFailedMsg = stringResource(R.string.save_failed)
+    val saveFailedMsg = saveFailedMessage()
     val deleteFailedMsg = stringResource(R.string.delete_failed)
     val savedLocallyMsg = stringResource(R.string.saved_locally)
     val replayFailedMsg = stringResource(R.string.sync_replay_ops_failed, replayFailuresDetected)

@@ -3,6 +3,7 @@ package com.jotty.android.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jotty.android.data.api.JottyApi
+import com.jotty.android.data.api.checkApiKey
 import com.jotty.android.data.encryption.BiometricPassphraseStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +44,8 @@ class SettingsViewModel : ViewModel() {
                         val health = a.health()
                         _healthOk.value = true
                         _serverVersion.value = health.version
+                        // health needs no key; this records a rejected key for the status line.
+                        a.checkApiKey()
                     } catch (_: Exception) {
                         _healthOk.value = false
                         _serverVersion.value = null

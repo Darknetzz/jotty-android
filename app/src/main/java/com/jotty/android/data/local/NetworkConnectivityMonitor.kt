@@ -45,6 +45,20 @@ object NetworkConnectivityMonitor {
     /** Instance whose server stopped answering, or null when reachable / unknown. */
     private var unreachableInstanceId: String? = null
 
+    /** Instance the app is showing ([onInstanceActive]), or null before one is known. */
+    private var activeInstanceId: String? = null
+
+    /** Instance whose API key the server rejected (HTTP 401), or null. */
+    private var apiKeyRejectedInstanceId: String? = null
+
+    private val _isApiKeyRejected = MutableStateFlow(false)
+
+    /**
+     * The server answers but refuses the active instance's API key. [isOnline] is false while
+     * this is set, so edits are kept locally and sync once the key is accepted again.
+     */
+    val isApiKeyRejected: StateFlow<Boolean> = _isApiKeyRejected.asStateFlow()
+
     private var probeJob: Job? = null
 
     /** Wakes the probe loop early (network change, app foreground, sync request). */
@@ -148,8 +162,42 @@ object NetworkConnectivityMonitor {
     /** Another instance became active: its reachability is unknown, so assume reachable. */
     fun onInstanceActive(instanceId: String) {
         synchronized(stateLock) {
+            activeInstanceId = instanceId
+            val rejected = apiKeyRejectedInstanceId
+            if (rejected != null && rejected != instanceId) {
+                apiKeyRejectedInstanceId = null
+                publishLocked()
+            }
             val current = unreachableInstanceId ?: return
             if (current != instanceId) clearUnreachableLocked(reason = "instance changed")
+        }
+    }
+
+    /**
+     * The server answered HTTP 401 to a request for [instanceId]. Ignored for an instance the
+     * app is no longer showing (a late answer after switching instance).
+     */
+    fun reportApiKeyRejected(instanceId: String) {
+        synchronized(stateLock) {
+            val active = activeInstanceId
+            if (active != null && active != instanceId) return
+            if (apiKeyRejectedInstanceId == instanceId) return
+            apiKeyRejectedInstanceId = instanceId
+            AppLog.d(TAG, "API key rejected (instance: $instanceId) — keeping changes locally")
+            publishLocked()
+        }
+    }
+
+    /**
+     * An authenticated request for [instanceId] succeeded, or its key was changed and should be
+     * tried again.
+     */
+    fun reportApiKeyAccepted(instanceId: String) {
+        synchronized(stateLock) {
+            if (apiKeyRejectedInstanceId != instanceId) return
+            apiKeyRejectedInstanceId = null
+            AppLog.d(TAG, "API key no longer rejected (instance: $instanceId)")
+            publishLocked()
         }
     }
 
@@ -197,7 +245,9 @@ object NetworkConnectivityMonitor {
     }
 
     private fun publishLocked() {
-        val online = networkOnline && unreachableInstanceId == null
+        val rejected = apiKeyRejectedInstanceId != null
+        if (_isApiKeyRejected.value != rejected) _isApiKeyRejected.value = rejected
+        val online = networkOnline && unreachableInstanceId == null && !rejected
         if (_isOnline.value != online) _isOnline.value = online
     }
 
@@ -229,6 +279,8 @@ object NetworkConnectivityMonitor {
             probeScope = newProbeScope()
             probeJob = null
             unreachableInstanceId = null
+            apiKeyRejectedInstanceId = null
+            activeInstanceId = null
             networkOnline = false
             probeBackoffMs = DEFAULT_PROBE_BACKOFF_MS
             while (probeWakeUp.tryReceive().isSuccess) Unit

@@ -72,7 +72,8 @@ Full behaviour and code pointers per feature: [docs/FEATURES.md](docs/FEATURES.m
 
 Rules that are easy to break:
 
-- **Offline first:** with local storage on, every write goes through an `Offline*Repository`. When the server gives no answer (`Throwable.isServerUnreachable()`, an `IOException`, not an `HttpException`), keep the change locally and call `reportServerUnreachable`; never fail the save. "Online" means the server answered, not just that there is a network.
+- **Offline first:** with local storage on, every write goes through an `Offline*Repository`. When the server gives no answer (`Throwable.isServerUnreachable()`, an `IOException`, not an `HttpException`), keep the change locally and call `reportServerUnreachable`; never fail the save. A rejected API key (HTTP 401, `Throwable.isApiKeyRejected()`) is kept locally the same way: check `Throwable.shouldKeepLocally()` in write paths. "Online" means the server answered and accepted the key, not just that there is a network.
+- **API client as a Compose key:** only use clients from `ApiClient.create`. A bare Retrofit proxy is not equal to itself, so `LaunchedEffect(api)` would restart on every recomposition.
 - **Checklist item ops are positional** (`PendingItemOp.path`). Keep the queue in order and never deduplicate it (#120). Anything that sends several ops (bulk actions, reorder) must stop a second run from starting on stale positions.
 - **No bulk REST endpoints:** bulk checklist actions are per-item ops built in `util/ChecklistBulkActions.kt`; clears delete top-level items highest index first.
 - **Conflict copies** (`isConflictCopy`) are device-only until resolved: never push them, and keep them out of the sync's table replace and the dirty queries.

@@ -47,6 +47,7 @@ import com.jotty.android.data.updates.UpdateChannel
 import com.jotty.android.data.updates.UpdateCheckResult
 import com.jotty.android.data.updates.UpdateChecker
 import com.jotty.android.data.updates.parseUpdateChannel
+import com.jotty.android.data.local.NetworkConnectivityMonitor
 import com.jotty.android.ui.common.ChangelogDialog
 import com.jotty.android.ui.common.UpdateStatusAlert
 import com.jotty.android.ui.common.UpdateStatusAlertVariant
@@ -121,6 +122,7 @@ fun SettingsScreen(
         }
     val healthOk by settingsVm.healthOk.collectAsStateWithLifecycle()
     val serverVersion by settingsVm.serverVersion.collectAsStateWithLifecycle()
+    val apiKeyRejected by NetworkConnectivityMonitor.isApiKeyRejected.collectAsStateWithLifecycle()
     var showAboutDialog by remember { mutableStateOf(false) }
     val isRefreshing by settingsVm.isRefreshing.collectAsStateWithLifecycle()
 
@@ -164,17 +166,18 @@ fun SettingsScreen(
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text =
-                                            when (healthOk) {
-                                                true -> stringResource(R.string.connected)
-                                                false -> stringResource(R.string.server_unreachable)
-                                                null -> "\u2014"
+                                            when {
+                                                healthOk == false -> stringResource(R.string.server_unreachable)
+                                                apiKeyRejected -> stringResource(R.string.api_key_rejected_title)
+                                                healthOk == true -> stringResource(R.string.connected)
+                                                else -> "\u2014"
                                             },
                                         style = MaterialTheme.typography.labelSmall,
                                         color =
-                                            when (healthOk) {
-                                                true -> MaterialTheme.colorScheme.primary
-                                                false -> MaterialTheme.colorScheme.error
-                                                null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            when {
+                                                healthOk == false || apiKeyRejected -> MaterialTheme.colorScheme.error
+                                                healthOk == true -> MaterialTheme.colorScheme.primary
+                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                                             },
                                     )
                                 }

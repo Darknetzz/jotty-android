@@ -148,4 +148,39 @@ class NetworkConnectivityMonitorTest {
         NetworkConnectivityMonitor.onInstanceActive("instance-2")
         assertTrue(NetworkConnectivityMonitor.isOnline.value)
     }
+
+    @Test
+    fun apiKeyRejected_isOfflineUntilAccepted() {
+        NetworkConnectivityMonitor.setOnlineForTests(true)
+
+        NetworkConnectivityMonitor.reportApiKeyRejected("instance-1")
+
+        assertTrue(NetworkConnectivityMonitor.isApiKeyRejected.value)
+        assertFalse(NetworkConnectivityMonitor.isOnline.value)
+        assertFalse("the server did answer", NetworkConnectivityMonitor.isServerUnreachable)
+
+        NetworkConnectivityMonitor.reportApiKeyAccepted("other-instance")
+        assertTrue(NetworkConnectivityMonitor.isApiKeyRejected.value)
+
+        NetworkConnectivityMonitor.reportApiKeyAccepted("instance-1")
+        assertFalse(NetworkConnectivityMonitor.isApiKeyRejected.value)
+        assertTrue(NetworkConnectivityMonitor.isOnline.value)
+    }
+
+    @Test
+    fun apiKeyRejected_clearsWhenAnotherInstanceBecomesActive() {
+        NetworkConnectivityMonitor.setOnlineForTests(true)
+        NetworkConnectivityMonitor.reportApiKeyRejected("instance-1")
+
+        NetworkConnectivityMonitor.onInstanceActive("instance-1")
+        assertTrue(NetworkConnectivityMonitor.isApiKeyRejected.value)
+
+        NetworkConnectivityMonitor.onInstanceActive("instance-2")
+        assertFalse(NetworkConnectivityMonitor.isApiKeyRejected.value)
+        assertTrue(NetworkConnectivityMonitor.isOnline.value)
+
+        // A late 401 for the instance we switched away from must not bring the warning back.
+        NetworkConnectivityMonitor.reportApiKeyRejected("instance-1")
+        assertFalse(NetworkConnectivityMonitor.isApiKeyRejected.value)
+    }
 }

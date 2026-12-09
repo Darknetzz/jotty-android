@@ -1160,6 +1160,72 @@ class OfflineChecklistsRepositoryTest {
             repo.close()
         }
 
+    // ─── API key rejected (HTTP 401): keep edits locally until the key is fixed ─────────
+
+    private fun unauthorized() = HttpException(Response.error<Any>(401, "".toResponseBody("application/json".toMediaTypeOrNull())))
+
+    @Test
+    fun addItem_whenApiKeyRejected_savesLocallyAndReplaysOnce() =
+        runTest {
+            var rejected = false
+            val remote = mutableListOf(serverList("A"))
+            val added = mutableListOf<String>()
+            val api =
+                FakeChecklistApi(
+                    remoteChecklists = remote,
+                    beforeGetChecklists = { if (rejected) throw unauthorized() },
+                    onAddChecklistItem = { _, body ->
+                        if (rejected) throw unauthorized()
+                        added += body.text
+                        remote.replaceAll {
+                            it.copy(items = it.items + ChecklistItem(index = it.items.size, text = body.text))
+                        }
+                        SuccessResponse(true)
+                    },
+                )
+            val repo = onlineRepo(api)
+            assertTrue(repo.syncChecklists(force = true).isSuccess)
+
+            rejected = true
+            val result = repo.addItem("list-1", "B")
+
+            assertTrue("a rejected API key must not lose the edit", result.isSuccess)
+            assertEquals(listOf("A", "B"), result.getOrThrow().items.map { it.text })
+            val queued = requireNotNull(database.checklistDao().getById("list-1"))
+            assertTrue(queued.isDirty)
+            assertEquals(listOf("ADD"), queued.pendingOps().map { it.type })
+            assertTrue(repo.syncChecklists(force = true).isFailure)
+            assertEquals(listOf("ADD"), requireNotNull(database.checklistDao().getById("list-1")).pendingOps().map { it.type })
+
+            rejected = false
+            assertTrue(repo.syncChecklists(force = true).isSuccess)
+
+            assertEquals(listOf("B"), added)
+            assertFalse(requireNotNull(database.checklistDao().getById("list-1")).isDirty)
+            repo.close()
+        }
+
+    @Test
+    fun deleteChecklist_whenApiKeyRejected_staysQueued() =
+        runTest {
+            val remote = mutableListOf(serverList("A"))
+            val api =
+                FakeChecklistApi(
+                    remoteChecklists = remote,
+                    onDeleteChecklist = { throw unauthorized() },
+                )
+            val repo = onlineRepo(api)
+            assertTrue(repo.syncChecklists(force = true).isSuccess)
+
+            val result = repo.deleteChecklist("list-1")
+
+            assertTrue("the delete is queued, not failed", result.isSuccess)
+            val marked = requireNotNull(database.checklistDao().getByIdIncludingDeleted("list-1"))
+            assertTrue(marked.isDeleted)
+            assertTrue(marked.isDirty)
+            repo.close()
+        }
+
     private fun bulkListEntity(items: List<ChecklistItem>) =
         ChecklistEntity(
             id = "list-1",

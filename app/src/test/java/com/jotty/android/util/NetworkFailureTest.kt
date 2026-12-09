@@ -43,4 +43,27 @@ class NetworkFailureTest {
         assertFalse(CancellationException("cancelled").isServerUnreachable())
         assertFalse(CancellationException("cancelled", IOException()).isServerUnreachable())
     }
+
+    @Test
+    fun http401_isApiKeyRejected_andKeptLocally() {
+        val body = "".toResponseBody("application/json".toMediaTypeOrNull())
+        val rejected = HttpException(Response.error<Any>(401, body))
+        assertTrue(rejected.isApiKeyRejected())
+        assertFalse(rejected.isServerUnreachable())
+        assertTrue(rejected.shouldKeepLocally())
+        assertTrue(Exception("Failed to sync", rejected).isApiKeyRejected())
+    }
+
+    @Test
+    fun otherHttpErrors_areNotApiKeyRejected() {
+        val body = "".toResponseBody("application/json".toMediaTypeOrNull())
+        for (code in listOf(403, 404, 500)) {
+            val error = HttpException(Response.error<Any>(code, body))
+            assertFalse(error.isApiKeyRejected())
+            assertFalse(error.shouldKeepLocally())
+        }
+        assertFalse(IOException("reset").isApiKeyRejected())
+        assertTrue(IOException("reset").shouldKeepLocally())
+        assertFalse(CancellationException("cancelled").shouldKeepLocally())
+    }
 }

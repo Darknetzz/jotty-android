@@ -59,6 +59,7 @@ import com.jotty.android.ui.common.OfflineConnectivityBanner
 import com.jotty.android.ui.common.RegisterMainTabTopBar
 import com.jotty.android.ui.common.SwipeToDeleteContainer
 import com.jotty.android.ui.common.mainScreenTabContentPadding
+import com.jotty.android.ui.common.saveFailedMessage
 import com.jotty.android.ui.common.rememberListScreenState
 import com.jotty.android.util.ApiErrorHelper
 import com.jotty.android.util.cloneNoteOffline
@@ -174,7 +175,7 @@ fun OfflineEnabledNotesScreen(
 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val saveFailedMsg = stringResource(R.string.save_failed)
+    val saveFailedMsg = saveFailedMessage()
     val deleteFailedMsg = stringResource(R.string.delete_failed)
     val noteNotFoundMsg = stringResource(R.string.note_not_found)
     val linkedItemNotFoundMsg = stringResource(R.string.linked_item_not_found)

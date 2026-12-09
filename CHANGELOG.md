@@ -22,6 +22,10 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 ### Fixed
 
+- **Rejected API key shown clearly, edits kept** — When the server no longer accepts an instance's API key (for example after you regenerate it in Jotty), the app now says so: a red **API key rejected** banner on every screen with **Edit instance** and **Retry**, the same status under **Settings → Overview** (which used to say "Connected") and in the sync details. With local storage & sync on, changes to notes and checklists are saved on the device and sync once the key is updated; before, saving a note failed and ticking or adding a checklist item could be lost. Error messages say "Invalid or expired API key" instead of the server's "Unauthorized", and the dashboard shows the error instead of "No dashboard data".
+
+- **Manage categories reloading forever** — The category list reloaded in a loop, which showed as a spinner and error message flickering back and forth when the request failed.
+
 - **Dashboard: failing request removed** — The dashboard overview asked the server for an admin overview (`/api/admin/overview`) that no supported Jotty version (1.25+) provides, so every refresh made a request that failed with 404 and the "Server overview" card never appeared. The request and the card are gone; the summary is unchanged.
 
 - **Debug logs lost after a crash** — Debug logs were only kept in memory, so after a crash (or when Android closed the app in the background) an export only showed the latest start and never the crash itself. Logs are now kept on the device across restarts (about 1 MB, oldest lines removed first), a crash is written to the log before the app closes, and each start notes why the app last closed (crash, not responding, low memory; Android 11+). **Settings → Troubleshooting** has a new **Clear debug logs** button ([#127](https://github.com/Darknetzz/jotty-android/issues/127)).

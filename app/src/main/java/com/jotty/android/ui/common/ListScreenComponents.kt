@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -17,7 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jotty.android.R
+import com.jotty.android.data.local.NetworkConnectivityMonitor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -65,6 +68,9 @@ fun OfflineConnectivityBanner(
     modifier: Modifier = Modifier,
 ) {
     if (isOnline) return
+    // MainScreen shows ApiKeyRejectedBanner for this case; don't stack two warnings.
+    val apiKeyRejected by NetworkConnectivityMonitor.isApiKeyRejected.collectAsStateWithLifecycle()
+    if (apiKeyRejected) return
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -109,6 +115,80 @@ fun OfflineConnectivityBanner(
             }
         }
     }
+}
+
+/**
+ * App-wide warning while the server refuses the instance's API key (HTTP 401). [savesLocally]
+ * picks the text: with local storage on, edits are queued; without it they cannot be saved.
+ */
+@Composable
+fun ApiKeyRejectedBanner(
+    savesLocally: Boolean,
+    onEditInstance: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+            ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                Icons.Default.KeyOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.size(28.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.api_key_rejected_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text =
+                        stringResource(
+                            if (savesLocally) {
+                                R.string.api_key_rejected_body_local
+                            } else {
+                                R.string.api_key_rejected_body_online
+                            },
+                        ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TextButton(onClick = onRetry) {
+                Text(stringResource(R.string.retry), color = MaterialTheme.colorScheme.onErrorContainer)
+            }
+            TextButton(onClick = onEditInstance) {
+                Text(stringResource(R.string.edit_instance), color = MaterialTheme.colorScheme.onErrorContainer)
+            }
+        }
+    }
+}
+
+/** The "couldn't save" snackbar text, naming the rejected API key when that is the reason. */
+@Composable
+fun saveFailedMessage(): String {
+    val apiKeyRejected by NetworkConnectivityMonitor.isApiKeyRejected.collectAsStateWithLifecycle()
+    return stringResource(if (apiKeyRejected) R.string.save_failed_api_key else R.string.save_failed)
 }
 
 /** Error text with a retry button. */

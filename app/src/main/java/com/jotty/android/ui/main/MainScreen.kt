@@ -26,12 +26,16 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.jotty.android.R
 import com.jotty.android.data.api.ApiClient
+import com.jotty.android.data.api.checkApiKey
+import com.jotty.android.data.local.NetworkConnectivityMonitor
 import com.jotty.android.data.local.SyncBackupKind
 import com.jotty.android.data.preferences.JottyInstance
 import com.jotty.android.data.preferences.SettingsRepository
 import com.jotty.android.ui.categories.ManageCategoriesScreen
 import com.jotty.android.ui.checklists.OfflineChecklistsScreen
+import com.jotty.android.ui.common.ApiKeyRejectedBanner
 import com.jotty.android.ui.common.LoadingState
+import com.jotty.android.ui.common.RefreshOnResumeEffect
 import com.jotty.android.ui.common.LocalReducedMotionEnabled
 import com.jotty.android.ui.common.accentColor
 import com.jotty.android.ui.common.navEnterTransition
@@ -176,15 +180,36 @@ fun MainScreen(
         }
 
     val api =
-        remember(serverUrl, apiKey, currentInstance?.customHeaders) {
+        remember(serverUrl, apiKey, currentInstance?.customHeaders, currentInstance?.id) {
             val url = serverUrl
             val key = apiKey
             if (!url.isNullOrBlank() && !key.isNullOrBlank()) {
-                ApiClient.create(url, key, currentInstance?.customHeaders.orEmpty())
+                ApiClient.create(url, key, currentInstance?.customHeaders.orEmpty(), currentInstance?.id)
             } else {
                 null
             }
         }
+
+    // A rejected API key (HTTP 401): warn on every screen until the server accepts a key again.
+    val apiKeyRejected by NetworkConnectivityMonitor.isApiKeyRejected.collectAsStateWithLifecycle()
+    val offlineModeEnabled by settingsRepository.offlineModeEnabled.collectAsStateWithLifecycle(initialValue = true)
+    // New URL or key: forget the old verdict so the next request decides. Only a hash is saved,
+    // so a rotation (same key) keeps the warning and the key never lands in saved state.
+    val authHash = if (serverUrl == null || apiKey == null) null else "$serverUrl|$apiKey".hashCode()
+    var seenAuthHash by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(authHash, currentInstance?.id) {
+        val hash = authHash ?: return@LaunchedEffect
+        val instanceId = currentInstance?.id ?: return@LaunchedEffect
+        NetworkConnectivityMonitor.onInstanceActive(instanceId)
+        if (seenAuthHash != null && seenAuthHash != hash) {
+            NetworkConnectivityMonitor.reportApiKeyAccepted(instanceId)
+        }
+        seenAuthHash = hash
+    }
+    RefreshOnResumeEffect(key = api, enabled = apiKeyRejected && api != null) {
+        // The key may have been fixed on the server while the app was in the background.
+        api?.checkApiKey()
+    }
 
     // Keep the cached Jotty theme fresh while the "Jotty server" theme colour is selected.
     val themeColor by settingsRepository.themeColor.collectAsStateWithLifecycle(initialValue = "default")
@@ -325,10 +350,19 @@ fun MainScreen(
             currentApi == null && !navHostWithoutApi ->
                 LoadingState(Modifier.fillMaxSize(), stringResource(R.string.loading))
             else ->
+                Column(Modifier.fillMaxSize().padding(padding)) {
+                if (apiKeyRejected && currentRoute != ROUTE_MANAGE_INSTANCES) {
+                    ApiKeyRejectedBanner(
+                        savesLocally = offlineModeEnabled,
+                        onEditInstance = { navController.navigate(ROUTE_MANAGE_INSTANCES) },
+                        onRetry = { scope.launch { currentApi?.checkApiKey() } },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
                 NavHost(
                     navController = navController,
                     startDestination = currentStart,
-                    modifier = Modifier.fillMaxSize().padding(padding),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                     enterTransition = navEnterTransition(reducedMotion),
                     exitTransition = navExitTransition(reducedMotion),
                     popEnterTransition = navPopEnterTransition(reducedMotion),
@@ -510,6 +544,7 @@ fun MainScreen(
                             LoadingState(modifier = Modifier.fillMaxSize(), message = stringResource(R.string.loading))
                         }
                     }
+                }
                 }
         }
         }

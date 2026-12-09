@@ -41,6 +41,11 @@
     <string name="error_rate_limited">Too many requests. Try again later.</string>
     <string name="request_failed">Request failed</string>
     <string name="error_invalid_api_key">Invalid or expired API key</string>
+    <string name="api_key_rejected_title">API key rejected</string>
+    <string name="api_key_rejected_body_local">Jotty did not accept the API key for this instance. Changes you make are saved on this device and will sync once you update the key.</string>
+    <string name="api_key_rejected_body_online">Jotty did not accept the API key for this instance. Changes can\'t be saved until you update the key.</string>
+    <string name="api_key_rejected_hint">Update the API key under Settings → Manage instances.</string>
+    <string name="save_failed_api_key">Couldn\'t save: the API key was rejected.</string>
     <string name="error_access_denied">Access denied</string>
     <string name="error_ssl_or_certificate">Secure connection failed. Check HTTPS URL and certificate.</string>
     <string name="error_ssl_hostname_mismatch">The server did not recognize this hostname. Use the exact URL shown in your browser (including https:// and any path).</string>

@@ -64,6 +64,7 @@ import com.jotty.android.ui.common.RefreshOnResumeEffect
 import com.jotty.android.ui.common.RegisterMainTabTopBar
 import com.jotty.android.ui.common.SwipeToDeleteContainer
 import com.jotty.android.ui.common.mainScreenTabContentPadding
+import com.jotty.android.ui.common.saveFailedMessage
 import com.jotty.android.util.KanbanItemFieldsProbe
 import android.content.Intent
 import com.jotty.android.ui.common.ShareServerDialog
@@ -124,7 +125,7 @@ fun ChecklistsScreen(
     val showCreateDialog by vm.showCreateDialog.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val saveFailedMsg = stringResource(R.string.save_failed)
+    val saveFailedMsg = saveFailedMessage()
     val deleteFailedMsg = stringResource(R.string.delete_failed)
     val checklistDeletedMsg = stringResource(R.string.checklist_deleted)
     val undoLabel = stringResource(R.string.undo)

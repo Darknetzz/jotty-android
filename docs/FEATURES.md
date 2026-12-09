@@ -77,6 +77,7 @@ Paths are relative to `app/src/main/java/com/jotty/android/`.
 ## Settings
 
 - **Overview:** dashboard from `api/summary` plus an **Account** card from `GET api/user` (avatar, username, role, encryption method, last login), health check (`api/health`). The avatar loads through the instance's image loader; without one the initials are shown.
+- **Connection status:** the Overview card shows **Connected**, **Server unreachable** (`api/health` failed) or **API key rejected** (the server answered 401 to an authenticated call). A rejected key also shows a banner on every screen; see [OFFLINE_SYNC.md](OFFLINE_SYNC.md#rejected-api-key).
 - **Manage instances**, **Manage categories** (browse-only notes and checklist categories from `GET api/categories`; also in list overflow menus).
 - **Appearance:** language, theme, palettes, accent hex, reader text size, content padding. Theme colour **Jotty server** uses the theme chosen in Jotty on the current instance (`GET api/theme`, Jotty 1.29+), mapped to Material colours in `ui/theme/ServerColorScheme.kt`. It is cached per instance in DataStore (`SettingsRepository.serverTheme`) and refreshed on start, on instance switch and when selected (`util/ServerThemeSync.kt`). A fixed Jotty theme overrides light/dark mode; a `system` one follows it. With nothing cached, or on a 404/405, the default palette is used.
 - **Behavior:** rich note editor, drag reorder for checklists and Kanban, swipe to delete, default note and checklist categories, **Local storage & sync**, **Manage pending** ([OFFLINE_SYNC.md](OFFLINE_SYNC.md)).

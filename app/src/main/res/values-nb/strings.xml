@@ -41,6 +41,11 @@
     <string name="error_rate_limited">For mange forespørsler. Prøv igjen senere.</string>
     <string name="request_failed">Forespørselen mislyktes</string>
     <string name="error_invalid_api_key">Ugyldig eller utløpt API-nøkkel</string>
+    <string name="api_key_rejected_title">API-nøkkelen ble avvist</string>
+    <string name="api_key_rejected_body_local">Jotty godtok ikke API-nøkkelen for denne instansen. Endringer du gjør, lagres på denne enheten og synkroniseres når du har oppdatert nøkkelen.</string>
+    <string name="api_key_rejected_body_online">Jotty godtok ikke API-nøkkelen for denne instansen. Endringer kan ikke lagres før du har oppdatert nøkkelen.</string>
+    <string name="api_key_rejected_hint">Oppdater API-nøkkelen under Innstillinger → Administrer instanser.</string>
+    <string name="save_failed_api_key">Kunne ikke lagre: API-nøkkelen ble avvist.</string>
     <string name="error_access_denied">Ingen tilgang</string>
     <string name="error_ssl_or_certificate">Sikker tilkobling mislyktes. Sjekk HTTPS-adressen og sertifikatet.</string>
     <string name="error_ssl_hostname_mismatch">Serveren kjente ikke igjen dette vertsnavnet. Bruk nøyaktig samme adresse som i nettleseren (inkludert https:// og eventuell sti).</string>

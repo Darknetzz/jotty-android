@@ -9,9 +9,18 @@ This page covers how that works: when the app counts as online, how notes and ch
 The app counts as **online** only when the device has a network **and** the Jotty server answered the last request (`NetworkConnectivityMonitor.isOnline`). A phone on mobile data with a home-network-only server has a network but no server, so it is treated as offline ([#115](https://github.com/Darknetzz/jotty-android/issues/115)).
 
 - When a request gets no answer at all (DNS failure, timeout, connection refused: an `IOException`, see `Throwable.isServerUnreachable()` in `util/NetworkFailure.kt`), the repositories keep the change locally, mark the server unreachable, and the app switches to offline behaviour.
-- An HTTP error (4xx/5xx) means the server answered, so the app stays online and the operation fails normally.
+- An HTTP error (4xx/5xx) means the server answered, so the app stays online and the operation fails normally. The exception is **HTTP 401**, see "Rejected API key" below.
 - While unreachable, the app probes `GET api/health` with backoff (15 s, 30 s, 1 min, 2 min, then every 5 min). A network change, the app coming to the foreground, or a sync request probes at once.
-- New offline write paths must follow the same rule: on an unreachable server, save locally instead of failing the save.
+- New offline write paths must follow the same rule: on an unreachable server or a rejected API key (`Throwable.shouldKeepLocally()`), save locally instead of failing the save.
+
+### Rejected API key
+
+An HTTP 401 means the server no longer accepts the instance's API key (wrong key, or regenerated in Jotty). Nothing can sync until the key is fixed, so the app treats it like being offline, but says why.
+
+- The API client's interceptor (`ApiClient.reportApiKeyResult`) reports every 401 to `NetworkConnectivityMonitor.reportApiKeyRejected`, and every successful authenticated call clears it again. `GET api/health` needs no key, so it never clears it. Only the instance the app is showing counts (`onInstanceActive`).
+- While `isApiKeyRejected` is set, `isOnline` is false: writes are kept locally and queued exactly as when offline, and the sync starts by itself when the key is accepted.
+- `MainScreen` shows `ApiKeyRejectedBanner` on every screen (**Edit instance**, **Retry**). **Settings → Overview** and the sync details show **API key rejected**. Without local storage the banner says changes cannot be saved, and a failed save names the key.
+- The state clears when the URL or key of the instance changes, when **Retry** or returning to the app finds the key accepted (`JottyApi.checkApiKey()`, `GET api/summary`), or when another instance becomes active.
 
 ### Sync status icon
 
@@ -21,7 +30,7 @@ The cloud icon in the top bar of the Notes and Checklists tabs shows the state; 
 |------|---------|
 | Cloud with check (`CloudDone`) | Online |
 | Cloud outline (`CloudQueue`) | Sync in progress |
-| Crossed-out cloud (`CloudOff`) | Offline or server unreachable |
+| Crossed-out cloud (`CloudOff`) | Offline, server unreachable or API key rejected |
 
 The icon is green normally and red when offline or when the last sync failed. While offline, saves show a **Saved locally** snackbar and list cards show a **Pending sync** label.
 
@@ -121,7 +130,8 @@ With local storage on, **Manage pending** (from Sync details, or Settings → Be
 2. Make more changes offline. Each shows **Saved locally**, and list cards show **Pending sync**.
 3. Turn airplane mode off. The icon shows syncing, then the check. Confirm the changes in the Jotty web app.
 4. Unreachable server: use a server address that only resolves on your home network and leave it (or block the host). The app should go offline after one failed request and recover within seconds of the server answering again.
-5. Conflict: edit a note offline, edit the same note in the web app, reconnect. A `(Local copy)` note and the conflict snackbar appear. Pull to refresh: the copy stays. Tap **Resolve**, open the conflict, try each action.
+5. Rejected API key: regenerate the API key in Jotty (or point the instance at a server that answers 401). The **API key rejected** banner appears on the next request; edit a note and tick a checklist item (**Saved locally**, **Pending sync**), then enter the new key under **Manage instances**: the banner goes away and the changes sync.
+6. Conflict: edit a note offline, edit the same note in the web app, reconnect. A `(Local copy)` note and the conflict snackbar appear. Pull to refresh: the copy stays. Tap **Resolve**, open the conflict, try each action.
 
 ## Code map
 

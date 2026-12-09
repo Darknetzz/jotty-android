@@ -38,7 +38,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jotty.android.R
+import com.jotty.android.data.local.NetworkConnectivityMonitor
 import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
@@ -153,10 +155,14 @@ fun OfflineSyncStatusIndicator(
     compact: Boolean = false,
 ) {
     var showDetailsDialog by remember { mutableStateOf(false) }
+    val apiKeyRejected by NetworkConnectivityMonitor.isApiKeyRejected.collectAsStateWithLifecycle()
+    // Screens without local storage pass isOnline = true; a rejected key still counts as offline.
+    val online = isOnline && !apiKeyRejected
     val statusText =
         when {
             isSyncing -> stringResource(R.string.syncing)
-            isOnline -> stringResource(R.string.online)
+            apiKeyRejected -> stringResource(R.string.api_key_rejected_title)
+            online -> stringResource(R.string.online)
             else -> stringResource(R.string.server_unreachable)
         }
     val syncDetailText =
@@ -165,7 +171,7 @@ fun OfflineSyncStatusIndicator(
             lastSyncDurationText = lastSyncDurationText,
             lastSyncError = lastSyncError,
         )
-    val offline = !isOnline && !isSyncing
+    val offline = !online && !isSyncing
     val iconSize = if (compact) 18.dp else 20.dp
     val nowMs by
         produceState(initialValue = System.currentTimeMillis(), key1 = lastSyncAttemptEpochMs) {
@@ -177,7 +183,10 @@ fun OfflineSyncStatusIndicator(
         }
     val relativeLastSyncText = lastSyncAttemptEpochMs?.let { formatRelativeTime(it, nowMs) }
     val hasSyncFailure = !lastSyncError.isNullOrBlank()
-    val offlineHint = stringResource(R.string.connectivity_status_offline_hint)
+    val offlineHint =
+        stringResource(
+            if (apiKeyRejected) R.string.api_key_rejected_hint else R.string.connectivity_status_offline_hint,
+        )
     val relativeLastSyncLine =
         relativeLastSyncText?.let { stringResource(R.string.last_sync_attempt_at, it) }
     val syncDialogBody =
@@ -226,7 +235,7 @@ fun OfflineSyncStatusIndicator(
                         tint = iconTint,
                         modifier = Modifier.size(22.dp),
                     )
-                isOnline ->
+                online ->
                     Icon(
                         Icons.Default.CloudDone,
                         contentDescription = stringResource(R.string.sync_details),
@@ -301,7 +310,7 @@ fun OfflineSyncStatusIndicator(
                     tint = iconTint,
                     modifier = iconModifier,
                 )
-            isOnline ->
+            online ->
                 Icon(
                     Icons.Default.CloudDone,
                     contentDescription = statusText,

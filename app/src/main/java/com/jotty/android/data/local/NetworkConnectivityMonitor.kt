@@ -51,6 +51,13 @@ object NetworkConnectivityMonitor {
     /** Instance whose API key the server rejected (HTTP 401), or null. */
     private var apiKeyRejectedInstanceId: String? = null
 
+    /**
+     * Newest API client per instance ([registerAuthClient]). Older clients (an old key still held
+     * by a screen or repository that outlived the key change) must not report key verdicts, or
+     * their 401s and the new key's successes flip the warning back and forth forever.
+     */
+    private val currentAuthClients = mutableMapOf<String, Any>()
+
     private val _isApiKeyRejected = MutableStateFlow(false)
 
     /**
@@ -173,14 +180,32 @@ object NetworkConnectivityMonitor {
         }
     }
 
+    /** [client] is now the API client for [instanceId]; clients registered before it go stale. */
+    fun registerAuthClient(
+        instanceId: String,
+        client: Any,
+    ) {
+        synchronized(stateLock) { currentAuthClients[instanceId] = client }
+    }
+
+    private fun isStaleClientLocked(
+        instanceId: String,
+        client: Any?,
+    ): Boolean = client != null && currentAuthClients[instanceId] !== client
+
     /**
      * The server answered HTTP 401 to a request for [instanceId]. Ignored for an instance the
-     * app is no longer showing (a late answer after switching instance).
+     * app is no longer showing (a late answer after switching instance), and for a [client]
+     * that a newer one replaced (the old key after a key change).
      */
-    fun reportApiKeyRejected(instanceId: String) {
+    fun reportApiKeyRejected(
+        instanceId: String,
+        client: Any? = null,
+    ) {
         synchronized(stateLock) {
             val active = activeInstanceId
             if (active != null && active != instanceId) return
+            if (isStaleClientLocked(instanceId, client)) return
             if (apiKeyRejectedInstanceId == instanceId) return
             apiKeyRejectedInstanceId = instanceId
             AppLog.d(TAG, "API key rejected (instance: $instanceId) — keeping changes locally")
@@ -192,9 +217,13 @@ object NetworkConnectivityMonitor {
      * An authenticated request for [instanceId] succeeded, or its key was changed and should be
      * tried again.
      */
-    fun reportApiKeyAccepted(instanceId: String) {
+    fun reportApiKeyAccepted(
+        instanceId: String,
+        client: Any? = null,
+    ) {
         synchronized(stateLock) {
             if (apiKeyRejectedInstanceId != instanceId) return
+            if (isStaleClientLocked(instanceId, client)) return
             apiKeyRejectedInstanceId = null
             AppLog.d(TAG, "API key no longer rejected (instance: $instanceId)")
             publishLocked()
@@ -280,6 +309,7 @@ object NetworkConnectivityMonitor {
             probeJob = null
             unreachableInstanceId = null
             apiKeyRejectedInstanceId = null
+            currentAuthClients.clear()
             activeInstanceId = null
             networkOnline = false
             probeBackoffMs = DEFAULT_PROBE_BACKOFF_MS

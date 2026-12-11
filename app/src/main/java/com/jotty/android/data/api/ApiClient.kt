@@ -31,6 +31,10 @@ object ApiClient {
     ): JottyApi {
         val normalizedBase = normalizeBaseUrl(baseUrl)
         val headers = CustomHttpHeaders.normalize(customHeaders)
+        // Identifies this client to NetworkConnectivityMonitor: only the newest one per instance
+        // may report whether the key is accepted.
+        val authClient = Any()
+        if (instanceId != null) NetworkConnectivityMonitor.registerAuthClient(instanceId, authClient)
 
         val client =
             OkHttpClient.Builder()
@@ -40,7 +44,7 @@ object ApiClient {
                             .addHeader(HEADER_API_KEY, apiKey)
                     CustomHttpHeaders.applyTo(builder, headers)
                     val response = chain.proceed(builder.build())
-                    if (instanceId != null) reportApiKeyResult(instanceId, response)
+                    if (instanceId != null) reportApiKeyResult(instanceId, response, authClient)
                     response
                 }
                 .apply {
@@ -98,11 +102,12 @@ object ApiClient {
     internal fun reportApiKeyResult(
         instanceId: String,
         response: Response,
+        client: Any? = null,
     ) {
         when {
-            response.code == HTTP_UNAUTHORIZED -> NetworkConnectivityMonitor.reportApiKeyRejected(instanceId)
+            response.code == HTTP_UNAUTHORIZED -> NetworkConnectivityMonitor.reportApiKeyRejected(instanceId, client)
             response.isSuccessful && !response.request.url.encodedPath.endsWith(HEALTH_PATH) ->
-                NetworkConnectivityMonitor.reportApiKeyAccepted(instanceId)
+                NetworkConnectivityMonitor.reportApiKeyAccepted(instanceId, client)
         }
     }
 

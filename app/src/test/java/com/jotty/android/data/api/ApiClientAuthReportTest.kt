@@ -67,4 +67,22 @@ class ApiClientAuthReportTest {
         ApiClient.reportApiKeyResult("instance-1", response("api/notes", 403))
         assertTrue(NetworkConnectivityMonitor.isApiKeyRejected.value)
     }
+
+    @Test
+    fun staleClient_afterKeyChange_cannotFlipTheVerdict() {
+        val oldClient = Any()
+        val newClient = Any()
+        NetworkConnectivityMonitor.registerAuthClient("instance-1", oldClient)
+        ApiClient.reportApiKeyResult("instance-1", response("api/notes", 401), oldClient)
+        assertTrue(NetworkConnectivityMonitor.isApiKeyRejected.value)
+
+        NetworkConnectivityMonitor.registerAuthClient("instance-1", newClient)
+        ApiClient.reportApiKeyResult("instance-1", response("api/summary", 200), newClient)
+        assertFalse(NetworkConnectivityMonitor.isApiKeyRejected.value)
+
+        // A repository still holding the old key keeps getting 401: that must not count.
+        ApiClient.reportApiKeyResult("instance-1", response("api/notes", 401), oldClient)
+        assertFalse(NetworkConnectivityMonitor.isApiKeyRejected.value)
+        assertTrue(NetworkConnectivityMonitor.isOnline.value)
+    }
 }

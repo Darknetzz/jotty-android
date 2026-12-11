@@ -20,6 +20,7 @@ An HTTP 401 means the server no longer accepts the instance's API key (wrong key
 - The API client's interceptor (`ApiClient.reportApiKeyResult`) reports every 401 to `NetworkConnectivityMonitor.reportApiKeyRejected`, and every successful authenticated call clears it again. `GET api/health` needs no key, so it never clears it. Only the instance the app is showing counts (`onInstanceActive`).
 - While `isApiKeyRejected` is set, `isOnline` is false: writes are kept locally and queued exactly as when offline, and the sync starts by itself when the key is accepted.
 - `MainScreen` shows `ApiKeyRejectedBanner` on every screen (**Edit instance**, **Retry**). **Settings → Overview** and the sync details show **API key rejected**. Without local storage the banner says changes cannot be saved, and a failed save names the key.
+- A new key (or instance) replaces the old one everywhere: `MainScreen` wraps Checklists, Notes and Pending sync in `AuthScopedViewModels`, which clears the ViewModels (and closes the offline repositories) built with the old key, and only the newest `ApiClient` per instance may set or clear the rejected state, so a late 401 from the old key cannot bring the banner back.
 - The state clears when the URL or key of the instance changes, when **Retry** or returning to the app finds the key accepted (`JottyApi.checkApiKey()`, `GET api/summary`), or when another instance becomes active.
 
 ### Sync status icon

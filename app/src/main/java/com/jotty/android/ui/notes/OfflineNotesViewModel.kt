@@ -19,8 +19,9 @@ import kotlinx.coroutines.flow.map
  * not on every recomposition.
  *
  * A new instance is created per [instanceId] and API key via [Factory] and the `key` parameter
- * of `viewModel()`. MainScreen wraps the screen in `AuthScopedViewModels`, which clears the old
- * ViewModel (triggering close) when the instance or key changes.
+ * of `viewModel()`. MainScreen wraps the screen in `AuthScopedViewModels`, and its
+ * `CloseStaleAuthScopesEffect` clears the old ViewModel (triggering close) when the instance or
+ * key changes.
  *
  */
 class OfflineNotesViewModel(

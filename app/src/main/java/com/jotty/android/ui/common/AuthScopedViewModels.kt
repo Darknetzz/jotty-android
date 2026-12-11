@@ -2,7 +2,8 @@ package com.jotty.android.ui.common
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -14,10 +15,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 
 /**
  * Gives [content] its own ViewModel store for [scopeKey] (instance id plus server URL, API key
- * and custom headers). When the key changes, the previous store is cleared, so ViewModels built
- * with the old instance or key (offline repositories, their sync loops, detail screens) are
- * closed instead of living on next to the new ones until the destination is popped. A
- * configuration change keeps the store, like any ViewModel.
+ * and custom headers), so ViewModels built with another instance or key (offline repositories,
+ * their sync loops, detail screens) are never reused. [CloseStaleAuthScopesEffect] clears the
+ * stores of every other key. A configuration change keeps the store, like any ViewModel.
  */
 @Composable
 fun AuthScopedViewModels(
@@ -26,50 +26,65 @@ fun AuthScopedViewModels(
 ) {
     val parent = checkNotNull(LocalViewModelStoreOwner.current) { "No ViewModelStoreOwner" }
     val holder: AuthScopedStores = viewModel(viewModelStoreOwner = parent) { AuthScopedStores() }
-    val owner = holder.ownerFor(scopeKey, parent)
-    DisposableEffect(holder, scopeKey) {
-        onDispose { holder.clearIfReplaced(scopeKey) }
-    }
+    val store = holder.storeFor(scopeKey)
+    // Built per composition: the holder outlives a configuration change, so it must not keep
+    // the parent (a navigation entry that holds the old Activity).
+    val owner = remember(store, parent) { ScopedOwner(store, parent) }
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { content() }
 }
 
-/** Visible for tests. */
+/**
+ * Clears the ViewModels of every [AuthScopedViewModels] scope whose key is not [scopeKey],
+ * including those of destinations that are not on screen (the key is edited in Manage
+ * instances while Checklists and Notes sit on the back stack or in a saved tab). Call once,
+ * above the navigation host.
+ */
+@Composable
+fun CloseStaleAuthScopesEffect(scopeKey: String) {
+    LaunchedEffect(scopeKey) { AuthScopedStores.retainOnlyEverywhere(scopeKey) }
+}
+
+/** One per destination (lives in its ViewModel store). Main thread only. Visible for tests. */
 internal class AuthScopedStores : ViewModel() {
-    private var currentKey: String? = null
-    private val owners = mutableMapOf<String, ViewModelStoreOwner>()
+    private val stores = mutableMapOf<String, ViewModelStore>()
 
-    fun ownerFor(
-        key: String,
-        parent: ViewModelStoreOwner,
-    ): ViewModelStoreOwner {
-        currentKey = key
-        return owners.getOrPut(key) { ScopedOwner(parent) }
+    init {
+        live += this
     }
 
-    /** Called when the content for [key] leaves composition: keep it only if still current. */
-    fun clearIfReplaced(key: String) {
-        if (key == currentKey) return
-        owners.remove(key)?.viewModelStore?.clear()
+    fun storeFor(key: String): ViewModelStore = stores.getOrPut(key) { ViewModelStore() }
+
+    fun retainOnly(key: String) {
+        val stale = stores.keys.filter { it != key }
+        stale.forEach { stores.remove(it)?.clear() }
     }
 
-    override fun onCleared() {
-        owners.values.forEach { it.viewModelStore.clear() }
-        owners.clear()
+    public override fun onCleared() {
+        live -= this
+        stores.values.forEach { it.clear() }
+        stores.clear()
     }
 
-    private class ScopedOwner(
-        private val parent: ViewModelStoreOwner,
-    ) : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
-        override val viewModelStore = ViewModelStore()
+    companion object {
+        private val live = mutableSetOf<AuthScopedStores>()
 
-        override val defaultViewModelProviderFactory: ViewModelProvider.Factory
-            get() =
-                (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory
-                    ?: ViewModelProvider.NewInstanceFactory()
-
-        override val defaultViewModelCreationExtras: CreationExtras
-            get() =
-                (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras
-                    ?: CreationExtras.Empty
+        fun retainOnlyEverywhere(key: String) {
+            live.toList().forEach { it.retainOnly(key) }
+        }
     }
+}
+
+private class ScopedOwner(
+    override val viewModelStore: ViewModelStore,
+    private val parent: ViewModelStoreOwner,
+) : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
+    override val defaultViewModelProviderFactory: ViewModelProvider.Factory
+        get() =
+            (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory
+                ?: ViewModelProvider.NewInstanceFactory()
+
+    override val defaultViewModelCreationExtras: CreationExtras
+        get() =
+            (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras
+                ?: CreationExtras.Empty
 }

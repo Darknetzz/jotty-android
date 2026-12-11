@@ -35,6 +35,7 @@ import com.jotty.android.ui.categories.ManageCategoriesScreen
 import com.jotty.android.ui.checklists.OfflineChecklistsScreen
 import com.jotty.android.ui.common.ApiKeyRejectedBanner
 import com.jotty.android.ui.common.AuthScopedViewModels
+import com.jotty.android.ui.common.CloseStaleAuthScopesEffect
 import com.jotty.android.ui.common.LoadingState
 import com.jotty.android.ui.common.RefreshOnResumeEffect
 import com.jotty.android.ui.common.LocalReducedMotionEnabled
@@ -197,6 +198,7 @@ fun MainScreen(
         remember(currentInstance?.id, serverUrl, apiKey, currentInstance?.customHeaders) {
             "${currentInstance?.id.orEmpty()}|${serverUrl.orEmpty()}|${apiKey.orEmpty()}|${currentInstance?.customHeaders.orEmpty()}"
         }
+    CloseStaleAuthScopesEffect(authScopeKey)
 
     // A rejected API key (HTTP 401): warn on every screen until the server accepts a key again.
     val apiKeyRejected by NetworkConnectivityMonitor.isApiKeyRejected.collectAsStateWithLifecycle()

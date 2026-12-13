@@ -204,17 +204,21 @@ private val anchorPattern =
     Regex("""<a\s+[^>]*href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>""", regexDotIgnoreCase)
 private val tagPattern = Regex("<[^>]+>")
 
+private fun htmlAnchorToMarkdown(match: MatchResult): String {
+    val href = match.groupValues[1]
+    val label = htmlInlineToMarkdown(match.groupValues[2]).ifBlank { href }
+    return "[$label]($href)"
+}
+
 private fun htmlInlineToMarkdown(html: String): String {
-    var text = decodeBasicHtmlEntities(html.trim())
+    // Images first: every tag still left after the loop below is dropped.
+    var text = decodeBasicHtmlEntities(convertStandaloneHtmlImgTags(html.trim()))
     text = text.replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), " ")
     var iterations = 0
     while (iterations < 8) {
         val next =
             text
-                .replace(anchorPattern) { m ->
-                    val label = htmlInlineToMarkdown(m.groupValues[2]).ifBlank { m.groupValues[1] }
-                    "[$label](${m.groupValues[1]})"
-                }
+                .replace(anchorPattern, ::htmlAnchorToMarkdown)
                 .replace(Regex("""<(strong|b)\b[^>]*>(.*?)</\1>""", regexDotIgnoreCase), "**$2**")
                 .replace(Regex("""<(em|i)\b[^>]*>(.*?)</\1>""", regexDotIgnoreCase), "*$2*")
                 .replace(Regex("""<code\b[^>]*>(.*?)</code>""", regexDotIgnoreCase), "`$1`")
@@ -435,11 +439,43 @@ private fun buildHtmlTable(
     }
 }
 
+private val markdownImagePattern = Regex("""!\[((?:\\.|[^\]\\])*)]\(([^)\s]+)\)""")
+private val markdownLinkPattern = Regex("""\[((?:\\.|[^\]\\])+)]\(([^)\s]+)\)""")
+
+/** Private-use markers around the index of an image/link held back from escaping and emphasis. */
+private const val HELD_OPEN = ''
+private const val HELD_CLOSE = ''
+
+private fun markdownEmphasisToHtml(text: String): String =
+    escapeHtmlText(text)
+        .replace(Regex("""\*\*(.+?)\*\*"""), "<strong>$1</strong>")
+        .replace(Regex("""\*(.+?)\*"""), "<em>$1</em>")
+        .replace(Regex("""~~(.+?)~~"""), "<s>$1</s>")
+
 private fun inlineMarkdownToHtml(text: String): String {
-    var result = escapeHtmlText(text)
-    result = result.replace(Regex("""\*\*(.+?)\*\*"""), "<strong>$1</strong>")
-    result = result.replace(Regex("""\*(.+?)\*"""), "<em>$1</em>")
-    result = result.replace(Regex("""~~(.+?)~~"""), "<s>$1</s>")
+    // Images and links are taken out first so a `*` or `&` in a URL is left alone.
+    val held = ArrayList<String>()
+
+    fun hold(html: String): String {
+        held.add(html)
+        return "$HELD_OPEN${held.lastIndex}$HELD_CLOSE"
+    }
+
+    var result =
+        markdownImagePattern.replace(text) { match ->
+            val alt = match.groupValues[1].replace("\\[", "[").replace("\\]", "]")
+            hold("""<img src="${escapeHtmlAttribute(match.groupValues[2])}" alt="${escapeHtmlAttribute(alt)}">""")
+        }
+    result =
+        markdownLinkPattern.replace(result) { match ->
+            val label = markdownEmphasisToHtml(match.groupValues[1])
+            hold("""<a href="${escapeHtmlAttribute(match.groupValues[2])}">$label</a>""")
+        }
+    result = markdownEmphasisToHtml(result)
+    // Last held first: a link's label can hold an image.
+    for (index in held.indices.reversed()) {
+        result = result.replace("$HELD_OPEN$index$HELD_CLOSE", held[index])
+    }
     return result
 }
 
@@ -448,6 +484,8 @@ private fun escapeHtmlText(text: String): String =
         .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
+
+private fun escapeHtmlAttribute(text: String): String = escapeHtmlText(text).replace("\"", "&quot;")
 
 private val markdownHeadingLinePattern =
     Regex("""(?m)^(#{1,6})\s+(.+)$""")
@@ -536,6 +574,8 @@ fun prepareWysiwygHtmlForMarkdown(content: String): String {
     result = convertHtmlStructuralElementsToMarkdown(result)
     result = convertHtmlImagesToMarkdown(result)
     result = result.replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), "\n")
+    // Links outside any block (e.g. an attached file inserted on a bare line).
+    result = result.replace(anchorPattern, ::htmlAnchorToMarkdown)
     result =
         result
             .replace(Regex("""<(strong|b)\b[^>]*>(.*?)</\1>""", regexDotIgnoreCase), "**$2**")

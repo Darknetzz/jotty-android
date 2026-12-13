@@ -53,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -68,6 +69,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.jotty.android.R
 import com.jotty.android.ui.common.CategorySelector
 import com.jotty.android.util.contentHasTable
+import com.jotty.android.util.displayName
+import com.jotty.android.util.isImage
 import com.jotty.android.util.prepareNoteContentForWysiwyg
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -90,13 +93,14 @@ internal fun WysiwygNoteEditor(
     customHeaders: Map<String, String> = emptyMap(),
     serverCapabilitiesKey: String? = null,
     compactTableToolbar: Boolean = false,
+    attachmentTarget: NoteAttachmentTarget? = null,
     modifier: Modifier = Modifier,
 ) {
     var editorWebView by remember { mutableStateOf<WebView?>(null) }
     var editorBridge by remember { mutableStateOf<WysiwygEditorBridge?>(null) }
     var formatState by remember(contentReloadKey) { mutableStateOf(WysiwygFormatState()) }
     var showLinkDialog by remember { mutableStateOf(false) }
-    var showImageDialog by remember { mutableStateOf(false) }
+    var showImageDialog by rememberSaveable { mutableStateOf(false) }
     var showTableDialog by remember { mutableStateOf(false) }
     var urlInput by remember { mutableStateOf("") }
     var tableRows by remember { mutableStateOf("2") }
@@ -208,16 +212,19 @@ internal fun WysiwygNoteEditor(
         )
     }
     if (showImageDialog) {
-        WysiwygUrlInsertDialog(
-            titleRes = R.string.wysiwyg_insert_image_title,
-            hintRes = R.string.wysiwyg_insert_image_hint,
-            url = urlInput,
-            onUrlChange = { urlInput = it },
+        NoteAttachmentDialog(
+            target = attachmentTarget,
             onDismiss = { showImageDialog = false },
-            onConfirm = { url ->
+            onInsertImageUrl = { url ->
                 showImageDialog = false
                 val escaped = escapeForJsString(url.trim())
                 editorWebView?.evaluateJavascript("insertImageWithUrl($escaped);", null)
+            },
+            onUploaded = { file ->
+                showImageDialog = false
+                val url = escapeForJsString(file.url.orEmpty())
+                val name = escapeForJsString(file.displayName())
+                editorWebView?.evaluateJavascript("insertAttachment($url, $name, ${file.isImage()});", null)
             },
         )
     }
@@ -525,13 +532,13 @@ private fun WysiwygToolbarButton(
     val filterNotSelectedDesc = stringResource(R.string.cd_filter_not_selected)
     val backgroundColor =
         if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
+            MaterialTheme.colorScheme.primary
         } else {
             Color.Transparent
         }
     val contentColor =
         if (selected) {
-            MaterialTheme.colorScheme.onSecondaryContainer
+            MaterialTheme.colorScheme.onPrimary
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         }

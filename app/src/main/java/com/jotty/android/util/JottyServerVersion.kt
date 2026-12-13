@@ -13,10 +13,13 @@ data class JottyServerVersion(
 
     companion object {
         /** Highest Jotty server major.minor this app release has been checked against. */
-        val COMPAT_CEILING = JottyServerVersion(1, 30)
+        val COMPAT_CEILING = JottyServerVersion(1, 31)
 
         /** Oldest Jotty server this app supports (in-place item PATCH landed in 1.25.0). */
         val MIN_SUPPORTED = JottyServerVersion(1, 25)
+
+        /** First Jotty server with `POST api/attachment/{itemUuid}` (upload with an API key). */
+        val ATTACHMENT_UPLOAD = JottyServerVersion(1, 31)
 
         /** Display form of [MIN_SUPPORTED] for user-facing messages. */
         const val MIN_SUPPORTED_LABEL = "1.25.0"

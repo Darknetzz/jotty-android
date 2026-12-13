@@ -18,10 +18,10 @@ GitHub Actions workflows in `.github/workflows/` are **manual-only** (`workflow_
 ### Pipeline
 
 - **`test`** — `scripts/ci-local.sh --skip-release` (unit tests, lint, ktlint). On `main` and release tags it checks debug and release variants; on `dev`, other branches and MRs it adds `--debug-only` (debug unit tests + `lintDebug`), roughly halving the time. JUnit results and lint reports are attached to the pipeline.
-- **`dev-latest`** — on push to `dev`: waits until GitHub `dev` is at the same commit (skips if a newer commit superseded it), builds the release-signed dev APK (`build-dev-apk.sh`), then recreates the `dev-latest` pre-release on GitHub with the APK attached and moves the `dev-latest` tag to that commit on both GitHub and GitLab (`publish-dev-latest.sh`; GitHub first, so the push mirror finds the tags equal). The tag push to GitLab uses the job token and does not start a pipeline (workflow rule). Serialized with `resource_group`.
-- **`github-release`** — on tag `vX.Y.Z`: checks the tag matches `VERSION_NAME`, builds `jotty-android-X.Y.Z.apk`, creates (or updates) the GitHub release with notes from `CHANGELOG.md`, and uploads the APK. Safe to re-run.
+- **`dev-latest`** — on push to `dev`: starts together with `test` (`needs: []`), so the dev APK does not wait for the tests and can come from a commit whose tests fail. Waits until GitHub `dev` is at the same commit (skips if a newer commit superseded it), builds the release-signed dev APK (`build-dev-apk.sh`), then recreates the `dev-latest` pre-release on GitHub with the APK attached and moves the `dev-latest` tag to that commit on both GitHub and GitLab (`publish-dev-latest.sh`; GitHub first, so the push mirror finds the tags equal). The tag push to GitLab uses the job token and does not start a pipeline (workflow rule). Serialized with `resource_group`.
+- **`github-release`** — on tag `vX.Y.Z`, after `test` passes: checks the tag matches `VERSION_NAME`, builds `jotty-android-X.Y.Z.apk`, creates (or updates) the GitHub release with notes from `CHANGELOG.md`, and uploads the APK. Safe to re-run.
 
-Publish jobs refuse to run without the release keystore: debug-signed APKs break in-place updates (issue #9). Image: `ghcr.io/cirruslabs/android-sdk:36` (Docker runner); `gh` version is pinned by `GH_CLI_VERSION`.
+Publish jobs refuse to run without the release keystore: debug-signed APKs break in-place updates (issue #9). Image: `ghcr.io/cirruslabs/android-sdk:36` (Docker runner) plus the `platforms;android-37.2` package installed in `before_script` (there is no `:37` image yet; switch the image and drop that step when there is); `gh` version is pinned by `GH_CLI_VERSION`.
 
 ### One-time setup
 
@@ -71,7 +71,7 @@ git commit -m "Release vX.Y.Z"
 ### Requirements
 
 - **JDK 17+** (Android Studio JBR is fine)
-- **Android SDK 36** (`local.properties` or `ANDROID_HOME`)
+- **Android SDK 37.2** (platform `android-37.2`; Gradle installs it when the SDK licences are accepted; `local.properties` or `ANDROID_HOME`)
 - **Release signing:** copy `keystore.properties.example` → `keystore.properties`
 - **Publishing:** [GitHub CLI](https://cli.github.com/) (`gh auth login`)
 
@@ -93,3 +93,31 @@ Options: `-SkipRelease` / `--skip-release` (skip `assembleRelease`), `-SkipLint`
 
 - Full publish without GitLab: `.\scripts\publish-release.ps1 -LocalBuild` (creates the GitHub release and uploads the APK from this machine).
 - Build only: `.\scripts\build-release-apk.ps1`, then `gh release upload vX.Y.Z jotty-android-X.Y.Z.apk --clobber`.
+
+## `dev-latest` tag conflicts on pull
+
+The rolling **`dev-latest`** tag moves on every push to `dev`. Without setup, `git pull --tags` may report `would clobber existing tag` for `dev-latest` (the branch still updates; only the tag is skipped).
+
+**One-time per clone** (fixes `git pull --tags` permanently for this repo):
+
+```powershell
+.\scripts\setup-repo-git.ps1
+```
+
+```bash
+./scripts/setup-repo-git.sh
+```
+
+That adds a `+refs/tags/dev-latest` fetch refspec so Git force-updates the local tag instead of refusing.
+
+**Day to day:**
+
+```powershell
+.\scripts\pull-dev.ps1
+```
+
+```bash
+./scripts/pull-dev.sh
+```
+
+Or, after setup: `git pull --tags origin dev`. To refresh only the tag: `.\scripts\sync-dev-latest-tag.ps1` / `./scripts/sync-dev-latest-tag.sh`.

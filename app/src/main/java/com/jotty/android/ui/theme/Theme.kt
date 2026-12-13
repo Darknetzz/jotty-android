@@ -10,10 +10,12 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.jotty.android.data.api.ServerTheme
 
 private val JottyPurple = Color(0xFF9E5DF8)
 private val JottyPurpleLight = Color(0xFFB98BFA)
@@ -331,6 +333,8 @@ private val GraphiteDarkColorScheme =
  * Resolves [themeMode] (null/"system", "light", "dark") and [themeColor] ("default", "amoled",
  * "dynamic", etc.) to a ColorScheme. E.g. Dark + Forest → Forest dark variant. "dynamic" uses
  * Material You wallpaper colors on Android 12+ and falls back to the default scheme below that.
+ * "server" uses [serverTheme] (the active Jotty server's theme) and falls back to the default
+ * scheme until one is cached; a fixed server theme decides light or dark itself.
  */
 @Composable
 fun JottyTheme(
@@ -338,18 +342,27 @@ fun JottyTheme(
     themeColor: String = "default",
     themeCustomAccentHex: String = DEFAULT_CUSTOM_ACCENT_HEX,
     themeCustomTintedBackgrounds: Boolean = false,
+    serverTheme: ServerTheme? = null,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
-    val dark =
+    val modeDark =
         when (themeMode) {
             "dark" -> true
             "light" -> false
             else -> systemDark
         }
+    val serverScheme =
+        if (themeColor == THEME_COLOR_SERVER) {
+            remember(serverTheme, modeDark) { serverColorScheme(serverTheme, preferDark = modeDark) }
+        } else {
+            null
+        }
+    val dark = serverScheme?.dark ?: modeDark
     val context = LocalContext.current
     val colorScheme =
         when (themeColor) {
+            THEME_COLOR_SERVER -> serverScheme?.scheme ?: if (dark) DarkColorScheme else LightColorScheme
             "dynamic" ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)

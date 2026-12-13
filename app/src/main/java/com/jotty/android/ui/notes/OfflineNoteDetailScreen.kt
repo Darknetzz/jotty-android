@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,6 +69,10 @@ fun OfflineNoteDetailScreen(
             val flow = flowNote
             if (flow != null && flow.updatedAt > note.updatedAt) flow else note
         }
+    // Null until the note exists on the server: files can only be attached to a server note.
+    val attachmentNoteId by produceState<String?>(null, offlineRepository, detailNote.id, flowNote?.id, allNotes.size) {
+        value = offlineRepository.attachmentTargetId(detailNote.id)
+    }
     val actions =
         remember(offlineRepository, isOnline) {
             OfflineNoteDetailActions(
@@ -116,6 +121,8 @@ fun OfflineNoteDetailScreen(
             markdownEditorMonospace = markdownEditorMonospace,
             api = api,
             isOnline = isOnline,
+            canUploadAttachments = attachmentNoteId != null,
+            attachmentNoteId = attachmentNoteId,
             onClone = onClone,
             localNotesForLinks = localNotesForLinks,
             onOpenJottyItem = onOpenJottyItem,

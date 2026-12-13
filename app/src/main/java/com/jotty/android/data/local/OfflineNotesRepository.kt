@@ -13,6 +13,7 @@ import com.jotty.android.data.api.normalizedForClient
 import com.jotty.android.util.ApiErrorHelper
 import com.jotty.android.util.AppLog
 import com.jotty.android.util.isServerUnreachable
+import com.jotty.android.util.shouldKeepLocally
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -38,7 +39,7 @@ class OfflineNotesRepository(
     initialOnlineOverride: Boolean? = null,
     /** Set false in tests to avoid registering a network callback. */
     private val useSharedConnectivity: Boolean = true,
-) {
+) : OfflineListSyncSource {
     private val appContext = context.applicationContext
     private val noteDao = database.noteDao()
     private val syncBackups = SyncBackupRepository(database, instanceId)
@@ -58,12 +59,12 @@ class OfflineNotesRepository(
         )
 
     val isOnline: StateFlow<Boolean> = runtime.syncStatus.isOnline
-    val isSyncing: StateFlow<Boolean> = runtime.syncStatus.isSyncing
-    val conflictsDetected: StateFlow<Int> = runtime.syncStatus.conflictsDetected
-    val lastSyncAttemptEpochMs: StateFlow<Long?> = runtime.syncStatus.lastSyncAttemptEpochMs
+    override val isSyncing: StateFlow<Boolean> = runtime.syncStatus.isSyncing
+    override val conflictsDetected: StateFlow<Int> = runtime.syncStatus.conflictsDetected
+    override val lastSyncAttemptEpochMs: StateFlow<Long?> = runtime.syncStatus.lastSyncAttemptEpochMs
     val lastSyncSuccessEpochMs: StateFlow<Long?> = runtime.syncStatus.lastSyncSuccessEpochMs
-    val lastSyncDurationText: StateFlow<String?> = runtime.syncStatus.lastSyncDurationText
-    val lastSyncError: StateFlow<String?> = runtime.syncStatus.lastSyncError
+    override val lastSyncDurationText: StateFlow<String?> = runtime.syncStatus.lastSyncDurationText
+    override val lastSyncError: StateFlow<String?> = runtime.syncStatus.lastSyncError
 
     /**
      * Releases resources held by this repository: unregisters the network callback and
@@ -89,14 +90,78 @@ class OfflineNotesRepository(
      * Local conflict copies are kept until users review and delete or merge them.
      */
     fun getConflictCopiesFlow(): Flow<List<Note>> {
-        return noteDao.getAllNotesFlow(instanceId)
-            .map { entities ->
-                entities
-                    .filter { it.title.endsWith(LOCAL_COPY_SUFFIX) }
-                    .map { it.toNote() }
-            }
+        return noteDao.getConflictCopiesFlow(instanceId)
+            .map { entities -> entities.map { it.toNote() } }
             .flowOn(Dispatchers.IO)
     }
+
+    /** The conflict copy [copyId] with the note it was split from (null when that note is gone). */
+    suspend fun getConflict(copyId: String): NoteConflict? =
+        withContext(Dispatchers.IO) {
+            val copy = noteDao.getNoteById(copyId)?.takeIf { it.isConflictCopy } ?: return@withContext null
+            NoteConflict(copy = copy, original = copy.conflictOfId?.let { noteDao.getNoteById(it) })
+        }
+
+    /** Keep the server version: drops the local copy. */
+    suspend fun resolveConflictKeepServer(copyId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                requireConflictCopy(copyId)
+                noteDao.deleteNote(copyId)
+                AppLog.d(TAG, "Conflict copy discarded: $copyId")
+            }
+        }
+
+    /**
+     * Keep mine (or a merged version): writes [title] / [content] / [category] over the original
+     * through [updateNote], so it syncs like any edit (queued when offline), then drops the copy.
+     */
+    suspend fun resolveConflictKeepMine(
+        copyId: String,
+        title: String,
+        content: String,
+        category: String,
+    ): Result<Note> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val copy = requireConflictCopy(copyId)
+                val originalId =
+                    copy.conflictOfId?.takeIf { noteDao.getNoteById(it) != null }
+                        ?: throw IllegalStateException(appContext.getString(R.string.conflict_original_missing))
+                val saved = updateNote(originalId, title, content, category).getOrThrow()
+                noteDao.deleteNote(copyId)
+                AppLog.d(TAG, "Conflict resolved with local version: $copyId -> $originalId")
+                saved
+            }
+        }
+
+    /** Keep both: the copy becomes a normal local-only note that is created on the server on sync. */
+    suspend fun resolveConflictKeepBoth(copyId: String): Result<Note> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val copy = requireConflictCopy(copyId)
+                val promoted =
+                    copy.copy(
+                        isConflictCopy = false,
+                        conflictOfId = null,
+                        isLocalOnly = true,
+                        isDirty = true,
+                        updatedAt = java.time.Instant.now().toString(),
+                        dirtySinceEpochMs = System.currentTimeMillis(),
+                    )
+                noteDao.insertNote(promoted)
+                AppLog.d(TAG, "Conflict copy kept as a separate note: $copyId")
+                if (isOnline.value) {
+                    syncMutex.withLock { noteDao.getNoteById(copyId)?.let { syncNoteLocked(it) } }
+                }
+                (noteDao.getNoteById(copyId) ?: localToServerIdRemap[copyId]?.let { noteDao.getNoteById(it) } ?: promoted)
+                    .toNote()
+            }
+        }
+
+    private suspend fun requireConflictCopy(copyId: String): NoteEntity =
+        noteDao.getNoteById(copyId)?.takeIf { it.isConflictCopy }
+            ?: throw IllegalStateException(appContext.getString(R.string.conflict_gone))
 
     fun getDirtyNoteIdsFlow(): Flow<Set<String>> =
         noteDao.getDirtyNoteIdsFlow(instanceId)
@@ -298,6 +363,17 @@ class OfflineNotesRepository(
             noteDao.getNoteById(resolveNoteId(noteId))?.toNote()
         }
 
+    /**
+     * Server id to attach files to, or null while the note only exists on this device (created
+     * offline and not synced yet, or a conflict copy, which is never sent to the server).
+     */
+    suspend fun attachmentTargetId(noteId: String): String? =
+        withContext(Dispatchers.IO) {
+            noteDao.getNoteById(resolveNoteId(noteId))
+                ?.takeIf { !it.isLocalOnly && !it.isConflictCopy }
+                ?.id
+        }
+
     /** Server id for a note that was created offline and has since synced, if known. */
     fun remappedNoteId(localId: String): String? = localToServerIdRemap[localId]
 
@@ -390,6 +466,19 @@ class OfflineNotesRepository(
                         IllegalStateException("Cannot save plaintext over encrypted note content"),
                     )
                 }
+                if (existing.isConflictCopy) {
+                    // A conflict copy has no server row: edit it in place and never push it.
+                    val edited =
+                        existing.copy(
+                            title = title,
+                            content = content,
+                            category = category,
+                            encrypted = isEncryptedContent || existing.encrypted == true,
+                            updatedAt = java.time.Instant.now().toString(),
+                        )
+                    noteDao.updateNote(edited)
+                    return@withContext Result.success(edited.toNote())
+                }
                 val updated =
                     existing.withFirstDirtyBaseline(
                         existing.copy(
@@ -425,13 +514,13 @@ class OfflineNotesRepository(
                     val synced = push?.getOrNull()
                     return@withContext when {
                         synced != null -> Result.success(synced.toNote())
-                        error != null && error.isServerUnreachable() -> {
+                        error != null && error.shouldKeepLocally() -> {
                             // Saved in Room and still dirty: same outcome as editing offline (#115).
                             AppLog.d(
                                 "OfflineNotesRepository",
-                                "Server unreachable — note $resolvedId kept for later sync: ${error.message}",
+                                "Server unavailable — note $resolvedId kept for later sync: ${error.message}",
                             )
-                            runtime.reportServerUnreachable()
+                            if (error.isServerUnreachable()) runtime.reportServerUnreachable()
                             Result.success(updated.toNote())
                         }
                         else -> {
@@ -459,7 +548,7 @@ class OfflineNotesRepository(
             try {
                 val resolvedId = resolveNoteId(noteId)
                 val note = noteDao.getNoteById(resolvedId)
-                if (note != null && note.isLocalOnly) {
+                if (note != null && (note.isLocalOnly || note.isConflictCopy)) {
                     noteDao.deleteNote(resolvedId)
                     AppLog.d("OfflineNotesRepository", "Local-only note hard-deleted: $noteId")
                 } else if (note != null) {
@@ -537,41 +626,29 @@ class OfflineNotesRepository(
                 // 2. Fetch all notes from server
                 val response = api.getNotes()
                 val serverNotes = response.notes.map { it.normalizedForClient().toEntity(instanceId, isDirty = false) }
-                val conflictCopies = mutableListOf<NoteEntity>()
 
-                // 3. Detect conflicts: notes that were modified both locally and on server
-                for (serverNote in serverNotes) {
-                    val localNote = localNotesMap[serverNote.id]
-                    if (localNote != null && localNote.isDirty && !localNote.isDeleted) {
-                        // Check if server note has different content than what we just pushed
-                        if (hasConflict(localNote, serverNote)) {
-                            // Create a copy of the local version to preserve data
-                            val localCopy =
-                                localNote.copy(
-                                    id = UUID.randomUUID().toString(),
-                                    title = "${localNote.title}$LOCAL_COPY_SUFFIX",
-                                    isDirty = false,
-                                    isDeleted = false,
-                                )
-                            conflictCopies.add(localCopy)
-                            AppLog.d("OfflineNotesRepository", "Conflict detected for '${localNote.title}', creating local copy")
-                        }
-                    }
-                }
+                // 3. Notes changed both here and on the server keep the local version as a copy.
+                val conflictCopies =
+                    conflictCopiesAfterSync(
+                        serverRows = serverNotes,
+                        serverId = { it.id },
+                        localBefore = localNotesMap,
+                        hadLocalEdits = { it.isDirty && !it.isDeleted },
+                        hasConflict = ::noteHasConflict,
+                        toCopy = { it.toConflictCopy() },
+                    )
 
                 // 4. Update database: replace with server notes + add conflict copies (atomic)
                 database.withTransaction {
-                    noteDao.deleteAllNotes(instanceId)
+                    noteDao.deleteSyncedNotes(instanceId)
                     noteDao.insertNotes(serverNotes)
                     if (conflictCopies.isNotEmpty()) {
                         noteDao.insertNotes(conflictCopies)
                     }
                 }
+                runtime.syncStatus.setConflictsDetected(conflictCopies.size)
                 if (conflictCopies.isNotEmpty()) {
-                    runtime.syncStatus.setConflictsDetected(conflictCopies.size)
-                    AppLog.d("OfflineNotesRepository", "Created ${conflictCopies.size} local copies due to conflicts")
-                } else {
-                    runtime.syncStatus.setConflictsDetected(0)
+                    AppLog.d(TAG, "Created ${conflictCopies.size} local copies due to conflicts")
                 }
 
                 AppLog.d("OfflineNotesRepository", "Synced ${serverNotes.size} notes from server")
@@ -591,20 +668,6 @@ class OfflineNotesRepository(
                 Result.failure(Exception(msg, e))
             }
         }
-
-    /**
-     * Check if there's a conflict between local and server versions.
-     * A conflict exists if the content or title differs significantly.
-     */
-    private fun hasConflict(
-        localNote: NoteEntity,
-        serverNote: NoteEntity,
-    ): Boolean {
-        // If content or title is different, there might be a conflict
-        return localNote.title != serverNote.title ||
-            localNote.content != serverNote.content ||
-            localNote.category != serverNote.category
-    }
 
     /**
      * Sync a single note to the server.
@@ -635,7 +698,7 @@ class OfflineNotesRepository(
      */
     private suspend fun pushNoteLocked(note: NoteEntity): NoteEntity? {
         val current = noteDao.getNoteById(note.id) ?: return null
-        if (!current.isDirty && !current.isLocalOnly) {
+        if (current.isConflictCopy || (!current.isDirty && !current.isLocalOnly)) {
             return current
         }
         run {
@@ -650,7 +713,7 @@ class OfflineNotesRepository(
                 if (response.success) {
                     // Swap the local temporary ID for the server-assigned ID.
                     localToServerIdRemap[current.id] = response.data.id
-                    val entity = response.data.toEntity(instanceId, isDirty = false)
+                    val entity = response.data.toEntity(instanceId, isDirty = false, fallbackTags = current.tags)
                     database.withTransaction {
                         noteDao.deleteNote(current.id)
                         noteDao.insertNote(entity)
@@ -668,7 +731,7 @@ class OfflineNotesRepository(
                     )
                 val response = api.updateNote(current.id, request)
                 if (response.success) {
-                    val entity = response.data.toEntity(instanceId, isDirty = false)
+                    val entity = response.data.toEntity(instanceId, isDirty = false, fallbackTags = current.tags)
                     noteDao.insertNote(entity)
                     AppLog.d("OfflineNotesRepository", "Note updated on server: ${current.id}")
                     return entity
@@ -708,7 +771,13 @@ class OfflineNotesRepository(
     /**
      * Clear the conflict notification count.
      */
-    fun clearConflictNotification() {
+    override fun pendingSyncIdsFlow(): Flow<Set<String>> = getDirtyNoteIdsFlow()
+
+    override fun conflictCopyCountFlow(): Flow<Int> = getConflictCopiesFlow().map { it.size }
+
+    override suspend fun syncNow(): Result<Unit> = syncNotes()
+
+    override fun clearConflictNotification() {
         runtime.syncStatus.setConflictsDetected(0)
     }
 
@@ -737,7 +806,7 @@ class OfflineNotesRepository(
 
     companion object {
         private const val TAG = "OfflineNotesRepository"
-        const val LOCAL_COPY_SUFFIX = " (Local copy)"
+        const val LOCAL_COPY_SUFFIX = com.jotty.android.data.local.LOCAL_COPY_SUFFIX
 
         suspend fun clearLocalNotes(
             context: Context,

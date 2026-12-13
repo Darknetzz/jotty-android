@@ -8,11 +8,14 @@ import com.jotty.android.data.api.DEFAULT_TASK_STATUSES
 import com.jotty.android.data.api.JottyApi
 import com.jotty.android.data.api.TaskStatus
 import com.jotty.android.data.api.UpdateChecklistRequest
+import com.jotty.android.data.local.isChecklistSnapshotStale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
+import java.util.concurrent.atomic.AtomicInteger
 
 class ChecklistDetailViewModel(
     private val checklistId: String,
@@ -93,11 +96,34 @@ class ChecklistDetailViewModel(
         _selectedKanbanPath.value = null
     }
 
+    private val refreshGeneration = AtomicInteger(0)
+
+    /** Null when the checklist is gone, or when a refresh started later has superseded this one. */
     suspend fun refreshItemsFromServer(): Checklist? {
+        val generation = refreshGeneration.incrementAndGet()
         val updated = api.getChecklists().checklists.find { it.id == checklistId } ?: return null
+        // An older answer must not overwrite the result of a refresh that started after it.
+        if (generation != refreshGeneration.get()) return null
         _items.value = updated.items
         return updated
     }
+
+    /**
+     * Quiet check against the server (open, resume, poll). Returns the server copy only when
+     * [current] is stale ([isChecklistSnapshotStale]); failures are ignored.
+     */
+    suspend fun revalidate(current: Checklist): Checklist? =
+        try {
+            val generation = refreshGeneration.incrementAndGet()
+            api.getChecklists().checklists
+                .find { it.id == checklistId }
+                ?.takeIf { generation == refreshGeneration.get() && isChecklistSnapshotStale(current, it) }
+                ?.also { _items.value = it.items }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
 
     fun refreshItemsFromServer(
         onUpdated: (Checklist) -> Unit,

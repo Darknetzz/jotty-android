@@ -88,7 +88,43 @@ internal fun buildWysiwygEditorDocument(
           function insertLinkWithUrl(url) {
             if (url) { cmd('createLink', url); }
           }
+          // The file picker takes focus away from the page, so remember where the cursor was.
+          var savedInsertRange = null;
+          function saveInsertRange() {
+            var sel = window.getSelection();
+            savedInsertRange = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
+          }
+          function restoreInsertRange() {
+            var editor = document.getElementById('editor');
+            editor.focus();
+            var sel = window.getSelection();
+            var range = savedInsertRange;
+            savedInsertRange = null;
+            if (!range || !editor.contains(range.commonAncestorContainer)) {
+              if (sel.rangeCount > 0 && editor.contains(sel.anchorNode)) return;
+              range = document.createRange();
+              range.selectNodeContents(editor);
+              range.collapse(false);
+            }
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+          function escapeHtmlText(text) {
+            return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+          }
+          function insertAttachment(url, name, isImage) {
+            if (!url) return;
+            restoreInsertRange();
+            var safeUrl = escapeHtmlText(url);
+            var safeName = escapeHtmlText(name || url);
+            if (isImage) {
+              cmd('insertHTML', '<img src="' + safeUrl + '" alt="' + safeName + '">');
+            } else {
+              cmd('insertHTML', '<a href="' + safeUrl + '">' + safeName + '</a>&nbsp;');
+            }
+          }
           function insertImage() {
+            saveInsertRange();
             if (window.AndroidBridge && AndroidBridge.onInsertImageRequested) {
               AndroidBridge.onInsertImageRequested();
             }
@@ -168,16 +204,18 @@ internal fun buildWysiwygEditorDocument(
             var block = getParentBlock();
             return !!(block && block.tagName === 'BLOCKQUOTE');
           }
-          function isInCode() {
+          function isInsideTag(tagName) {
             var sel = window.getSelection();
             if (!sel || sel.rangeCount === 0) return false;
             var node = sel.anchorNode;
-            while (node) {
-              if (node.nodeType === 1 && node.tagName === 'CODE') return true;
+            while (node && node.id !== 'editor') {
+              if (node.nodeType === 1 && node.tagName === tagName) return true;
               node = node.parentNode;
             }
             return false;
           }
+          function isInCode() { return isInsideTag('CODE'); }
+          function isInLink() { return isInsideTag('A'); }
           var lastKnownInTable = false;
           var lastTablePosition = null;
 
@@ -561,7 +599,7 @@ internal fun buildWysiwygEditorDocument(
               heading3: headingLevel() === 3,
               blockquote: isBlockquote(),
               code: isInCode(),
-              link: document.queryCommandState('createLink'),
+              link: isInLink(),
               inTable: isInTableForToolbar(),
               tableRows: dims.rows,
               tableCols: dims.cols

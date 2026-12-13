@@ -283,6 +283,23 @@ val DEFAULT_TASK_STATUSES: List<TaskStatus> =
         TaskStatus(id = "completed", label = "Completed", order = 2, color = KANBAN_STATUS_COLORS_BY_ID["completed"]),
     )
 
+// ─── Attachments (Jotty 1.31+) ──────────────────────────────────────────────
+
+/** A file stored next to a note or checklist, as returned by `POST api/attachment/{itemUuid}`. */
+data class AttachmentFile(
+    /** Name the server stored the file under (made safe, numbered when the name was taken). */
+    val fileName: String? = null,
+    val name: String? = null,
+    /** Root-relative path to the file, e.g. `/api/attachment/{itemUuid}/cat.png`. */
+    val url: String? = null,
+    /** `image`, `video` or `file`. */
+    val type: String? = null,
+    val mimeType: String? = null,
+    val size: Long? = null,
+    val uploadedAt: String? = null,
+    val itemUuid: String? = null,
+)
+
 // ─── Search ─────────────────────────────────────────────────────────────────
 
 data class SearchResponse(
@@ -322,6 +339,8 @@ data class Note(
     val updatedAt: String,
     /** Set by API when the note is stored encrypted (Jotty server may send this). */
     val encrypted: Boolean? = null,
+    /** `#hashtags` the server found in the content, without the `#`. Null when the server sends none. */
+    val tags: List<String>? = null,
 )
 
 /**
@@ -467,15 +486,47 @@ data class CategoryInfo(
     val level: Int,
 )
 
-// ─── Admin / Summary ───────────────────────────────────────────────────────
+// ─── Current user / theme ──────────────────────────────────────────────────
 
-/** Admin dashboard overview (only returned for admin users). May not exist on all servers. */
-data class AdminOverviewResponse(
-    val users: Int? = null,
-    val checklists: Int? = null,
-    val notes: Int? = null,
-    val version: String? = null,
+/** GET api/user – the API key owner. Preferences the app does not use are left out. */
+data class CurrentUserResponse(
+    val user: JottyUser? = null,
 )
+
+data class JottyUser(
+    val username: String? = null,
+    val isAdmin: Boolean? = null,
+    val isSuperAdmin: Boolean? = null,
+    /** Path or URL of the avatar image; null when the user has none. */
+    val avatarUrl: String? = null,
+    val lastLogin: String? = null,
+    val encryptionSettings: UserEncryptionSettings? = null,
+)
+
+data class UserEncryptionSettings(
+    /** `xchacha` or `pgp`. */
+    val method: String? = null,
+)
+
+/** GET api/theme (Jotty 1.29+). */
+data class ServerThemeResponse(
+    val data: ServerTheme? = null,
+)
+
+/**
+ * The owner's Jotty theme. Colours are CSS custom properties such as `--background: 12 20 53`
+ * (space separated RGB). With [mode] `system`, [variables] is the light palette and
+ * [darkVariables] the dark one; with `fixed` there is only [variables].
+ */
+data class ServerTheme(
+    val id: String? = null,
+    val name: String? = null,
+    val mode: String? = null,
+    val variables: Map<String, String>? = null,
+    val darkVariables: Map<String, String>? = null,
+)
+
+// ─── Summary ───────────────────────────────────────────────────────────────
 
 /** GET api/summary – user summary (notes, checklists, items). Used for dashboard overview. */
 data class SummaryResponse(

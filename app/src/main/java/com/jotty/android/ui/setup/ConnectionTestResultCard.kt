@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jotty.android.R
 import com.jotty.android.ui.common.InlineAlertVariant
+import com.jotty.android.ui.common.OpenJottyApiKeySettingsButton
 import com.jotty.android.ui.common.inlineAlertColors
 import com.jotty.android.util.ConnectionDiagnostics
 
@@ -47,6 +48,7 @@ sealed interface ConnectionTestState {
 @Composable
 fun ConnectionTestResultCard(
     state: ConnectionTestState,
+    onOpenApiKeySettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     AnimatedContent(
@@ -64,7 +66,7 @@ fun ConnectionTestResultCard(
             is ConnectionTestState.Done ->
                 when (val r = s.result) {
                     is ConnectionDiagnostics.Result.Success -> SuccessCard(r)
-                    is ConnectionDiagnostics.Result.Failure -> FailureCard(r)
+                    is ConnectionDiagnostics.Result.Failure -> FailureCard(r, onOpenApiKeySettings)
                 }
         }
     }
@@ -142,7 +144,10 @@ private fun SuccessCard(r: ConnectionDiagnostics.Result.Success) {
 }
 
 @Composable
-private fun FailureCard(r: ConnectionDiagnostics.Result.Failure) {
+private fun FailureCard(
+    r: ConnectionDiagnostics.Result.Failure,
+    onOpenApiKeySettings: () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
     val explanation =
         if (r.formatArgs.isEmpty()) {
@@ -181,6 +186,11 @@ private fun FailureCard(r: ConnectionDiagnostics.Result.Failure) {
                         Text(stringResource(hint), style = MaterialTheme.typography.bodySmall, color = scheme.onErrorContainer)
                     }
                 }
+            }
+            when (r.action) {
+                ConnectionDiagnostics.Action.OpenApiKeySettings ->
+                    OpenJottyApiKeySettingsButton(onClick = onOpenApiKeySettings, color = scheme.onErrorContainer)
+                null -> Unit
             }
         }
     }

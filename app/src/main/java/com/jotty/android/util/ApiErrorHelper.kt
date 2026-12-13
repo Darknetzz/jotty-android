@@ -21,6 +21,8 @@ object ApiErrorHelper {
         t: Throwable,
     ): String {
         if (t is HttpException) {
+            // The server's own text for this is a bare "Unauthorized"; say what to fix instead.
+            if (t.code() == 401) return context.getString(R.string.error_invalid_api_key)
             httpExceptionDetail(t)?.let { return it }
             return context.getString(errorMessageResId(t))
         }

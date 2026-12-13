@@ -8,6 +8,51 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 ---
 
+## [1.12.0] - 2026-12-13
+
+### Added
+
+- **Upload images and files to notes** — The image button in the note editor can now pick a **Photo or video** from the gallery or any **File** from the device, upload it to the note and insert it: images are shown in the note, other files become a link. The Markdown editor has the button too, and inserting an image by URL still works. Needs Jotty 1.31 or newer on the server; on older servers the app says so and everything else works as before. Uploading needs a connection, and a note created offline has to sync first. In an encrypted note the app asks first, since the file itself is stored on the server without encryption. A file larger than the server allows is refused with a clear message ([#76](https://github.com/Darknetzz/jotty-android/issues/76)).
+- **Open Jotty's API key page from "API key rejected"** — When the server refuses the API key, the app now has an **Open API key settings in Jotty** button that opens the page where you copy or regenerate the key (Jotty's **Settings → Profile**) in your browser: on the failed **Test connection** result (API key rejected or access denied), on the red **API key rejected** banner, in the sync details and under **Settings → Overview**. The **Open Jotty to generate an API key** button in setup opens the same page instead of Jotty's front page ([#132](https://github.com/Darknetzz/jotty-android/issues/132)).
+- **Resolve sync conflicts side by side** — When a sync conflict saves your version as a "… (Local copy)", **Pending sync** now lists it under **Conflicts**, and the conflict banner and message open it directly. Each conflict shows the server version and yours as a diff, and you choose: **Keep my version** (replaces the server version), **Keep server version** (discards your copy) or **Keep both** (your copy becomes a separate note or checklist). For notes you can also edit a merged version, starting from either side. Works offline: your choice syncs later ([#125](https://github.com/Darknetzz/jotty-android/issues/125)).
+- **Tags on notes** — Notes show their tags (the `#hashtags` in the note), and the notes list has a **Tags** chip that lists every tag with its note count and filters the list to one tag, including tags nested under it. Works offline once the notes have synced; a note edited offline keeps its old tags until it syncs. Needs a Jotty server that reports tags (1.28 or newer); on older servers nothing changes.
+- **Jotty server theme** — **Settings → Appearance → Theme colour** has a new **Jotty server** option that uses the colours of the theme you picked in Jotty on the current server, including custom themes. The colours are kept on the device, so they also apply offline. A fixed Jotty theme decides light or dark itself. Needs Jotty 1.29 or newer; on older servers the default theme is used.
+- **Account on the dashboard** — The dashboard overview shows who the API key belongs to: avatar, username, role (user, admin or system owner), encryption method and last login.
+- **Norwegian (Bokmål) translation** — The app is now available in Norwegian Bokmål. It follows the phone's language by default; pick a language under **Settings → Appearance → Language**, or in Android 13+'s per-app language settings ([#125](https://github.com/Darknetzz/jotty-android/issues/125)).
+
+### Changed
+
+- **Visual editor toolbar shows the active style** — Buttons for the styles in use at the cursor (bold, italic, underline, strikethrough, code, headings, lists, quote) are now filled with the theme's primary colour instead of a faint tint that was hard to see in the dark theme. The link button now also lights up when the cursor is in a link ([#131](https://github.com/Darknetzz/jotty-android/issues/131)).
+
+- **Dependencies** — Compose BOM 2026.12.00 (Compose 1.13, Material 3 1.5), navigation-compose 2.10.2, Lifecycle 2.11.1, core-ktx 1.19.1, Biometric 1.4.0 (fingerprint/face unlock for encrypted notes), AGP 9.5.3, KSP 2.3.15 and Gradle 9.9.3. The app is now built against Android SDK 37.2 (`compileSdk`); `targetSdk` stays 36 and the minimum Android version is unchanged ([#129](https://github.com/Darknetzz/jotty-android/pull/129)).
+
+### Fixed
+
+- **Images missing in the visual editor** — Images stored on the Jotty server with a relative address (the usual form, `/api/attachment/…`) were shown as broken in the visual note editor, although they appeared in view mode. They now load there too.
+
+- **Images and attachments lost when switching to Markdown** — An image or attached file inserted in the visual note editor disappeared when you switched the editor to **Markdown** (or saved with "save as Markdown" on). They are now kept as `![name](address)` and `[name](address)`, and Markdown images and links show as real images and links when you switch back to **Visual**.
+
+- **Rejected API key shown clearly, edits kept** — When the server no longer accepts an instance's API key (for example after you regenerate it in Jotty), the app now says so: a red **API key rejected** banner on every screen with **Edit instance** and **Retry**, the same status under **Settings → Overview** (which used to say "Connected") and in the sync details. With local storage & sync on, changes to notes and checklists are saved on the device and sync once the key is updated; before, saving a note failed and ticking or adding a checklist item could be lost. Error messages say "Invalid or expired API key" instead of the server's "Unauthorized", and the dashboard shows the error instead of "No dashboard data". After you enter a working key, the banner goes away for good instead of flickering on and off, and the app stops syncing in the background with the old key (or the previous instance after switching).
+
+- **Manage categories reloading forever** — The category list reloaded in a loop, which showed as a spinner and error message flickering back and forth when the request failed.
+
+- **Dashboard: failing request removed** — The dashboard overview asked the server for an admin overview (`/api/admin/overview`) that no supported Jotty version (1.25+) provides, so every refresh made a request that failed with 404 and the "Server overview" card never appeared. The request and the card are gone; the summary is unchanged.
+
+- **Debug logs lost after a crash** — Debug logs were only kept in memory, so after a crash (or when Android closed the app in the background) an export only showed the latest start and never the crash itself. Logs are now kept on the device across restarts (about 1 MB, oldest lines removed first), a crash is written to the log before the app closes, and each start notes why the app last closed (crash, not responding, low memory; Android 11+). **Settings → Troubleshooting** has a new **Clear debug logs** button ([#127](https://github.com/Darknetzz/jotty-android/issues/127)).
+
+- **Checklists not showing changes made elsewhere** — A checklist changed in the Jotty web app or through the API (an item added or edited, for example) kept showing its old content until you pulled to refresh. The app now checks the server when you open a checklist or return to it or to the list, and every 30 seconds while a checklist is open, and shows the new content if the server's copy is newer. Changes you have not synced yet are never overwritten, and nothing is fetched while offline. With local storage & sync on, one checklist that fails to sync also no longer stops the other checklists from being refreshed.
+
+- **"(Local copy)" disappearing on the next sync** — A local copy made after a sync conflict was deleted by the next sync, often within minutes, so your version of the conflicting note or checklist was lost unless you had already noticed it. Local copies now stay on the device until you resolve them. Editing a local copy also no longer makes every later sync fail ([#125](https://github.com/Darknetzz/jotty-android/issues/125)).
+
+- **Extra "(Local copy)" checklists after syncing** — With local storage & sync on, a checklist whose item changes were made offline (or while the server was unreachable) got a duplicate "… (Local copy)" checklist and a conflict message after syncing, even though every change had reached the server. A copy is now only made when one of your changes really could not be applied, such as renaming an item that was deleted on the server in the meantime ([#126](https://github.com/Darknetzz/jotty-android/issues/126)).
+
+### Documentation
+
+- **Docs refresh** — README brought up to date (feature list, downloads, release flow, build requirements, offline behaviour). New [feature reference](docs/FEATURES.md) and a single [local storage & sync](docs/OFFLINE_SYNC.md) guide that replaces the old offline, conflict and UI notes and explains the checklist change queue. Outdated `docs/TODO.md` moved to an issue ([#122](https://github.com/Darknetzz/jotty-android/issues/122), [#123](https://github.com/Darknetzz/jotty-android/issues/123), [#124](https://github.com/Darknetzz/jotty-android/issues/124)).
+
+
+---
+
 ## [1.11.2] - 2026-11-25
 
 ### Added
@@ -1176,6 +1221,7 @@ Sorry for the encrypted-note regressions in v1.7.1–v1.7.3. This release fixes 
 - Connect to a self-hosted Jotty instance (server URL + API key).
 - Jetpack Compose UI, Retrofit API client, DataStore preferences, Navigation Compose.
 
+[1.12.0]: https://github.com/Darknetzz/jotty-android/releases/tag/v1.12.0
 [1.11.2]: https://github.com/Darknetzz/jotty-android/releases/tag/v1.11.2
 [1.11.1]: https://github.com/Darknetzz/jotty-android/releases/tag/v1.11.1
 [1.11.0]: https://github.com/Darknetzz/jotty-android/releases/tag/v1.11.0

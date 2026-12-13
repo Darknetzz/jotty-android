@@ -6,7 +6,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.gson.Gson
 import com.jotty.android.data.api.API_CATEGORY_UNCATEGORIZED
 import com.jotty.android.data.api.AddItemRequest
-import com.jotty.android.data.api.AdminOverviewResponse
 import com.jotty.android.data.api.ApiResponse
 import com.jotty.android.data.api.Categories
 import com.jotty.android.data.api.CategoriesResponse
@@ -15,6 +14,7 @@ import com.jotty.android.data.api.ChecklistItem
 import com.jotty.android.data.api.ChecklistsResponse
 import com.jotty.android.data.api.CreateChecklistRequest
 import com.jotty.android.data.api.CreateNoteRequest
+import com.jotty.android.data.api.CurrentUserResponse
 import com.jotty.android.data.api.CreateTaskStatusRequest
 import com.jotty.android.data.api.DEFAULT_TASK_STATUSES
 import com.jotty.android.data.api.HealthResponse
@@ -22,6 +22,7 @@ import com.jotty.android.data.api.JottyApi
 import com.jotty.android.data.api.Note
 import com.jotty.android.data.api.NotesResponse
 import com.jotty.android.data.api.SuccessResponse
+import com.jotty.android.data.api.ServerThemeResponse
 import com.jotty.android.data.api.SummaryResponse
 import com.jotty.android.data.api.TaskChecklist
 import com.jotty.android.data.api.TaskResponse
@@ -300,6 +301,9 @@ class OfflineChecklistsRepositoryTest {
             val entity = database.checklistDao().getById("list-1")
             assertEquals(false, entity?.isDirty)
             assertTrue(entity?.pendingOps().orEmpty().isEmpty())
+            // A fully replayed queue is not a conflict: no "(Local copy)" checklist.
+            assertEquals(listOf("list-1"), database.checklistDao().getAllChecklists(instanceId).map { it.id })
+            assertEquals(0, repo.conflictsDetected.value)
         }
 
     @Test
@@ -934,6 +938,8 @@ class OfflineChecklistsRepositoryTest {
                     createdAt = "c",
                     updatedAt = "u",
                     instanceId = instanceId,
+                    isConflictCopy = true,
+                    conflictOfId = "regular",
                 ),
             )
 
@@ -1151,6 +1157,72 @@ class OfflineChecklistsRepositoryTest {
             assertTrue(marked.isDeleted)
             assertTrue(marked.isDirty)
             assertEquals(1, remote.size)
+            repo.close()
+        }
+
+    // ─── API key rejected (HTTP 401): keep edits locally until the key is fixed ─────────
+
+    private fun unauthorized() = HttpException(Response.error<Any>(401, "".toResponseBody("application/json".toMediaTypeOrNull())))
+
+    @Test
+    fun addItem_whenApiKeyRejected_savesLocallyAndReplaysOnce() =
+        runTest {
+            var rejected = false
+            val remote = mutableListOf(serverList("A"))
+            val added = mutableListOf<String>()
+            val api =
+                FakeChecklistApi(
+                    remoteChecklists = remote,
+                    beforeGetChecklists = { if (rejected) throw unauthorized() },
+                    onAddChecklistItem = { _, body ->
+                        if (rejected) throw unauthorized()
+                        added += body.text
+                        remote.replaceAll {
+                            it.copy(items = it.items + ChecklistItem(index = it.items.size, text = body.text))
+                        }
+                        SuccessResponse(true)
+                    },
+                )
+            val repo = onlineRepo(api)
+            assertTrue(repo.syncChecklists(force = true).isSuccess)
+
+            rejected = true
+            val result = repo.addItem("list-1", "B")
+
+            assertTrue("a rejected API key must not lose the edit", result.isSuccess)
+            assertEquals(listOf("A", "B"), result.getOrThrow().items.map { it.text })
+            val queued = requireNotNull(database.checklistDao().getById("list-1"))
+            assertTrue(queued.isDirty)
+            assertEquals(listOf("ADD"), queued.pendingOps().map { it.type })
+            assertTrue(repo.syncChecklists(force = true).isFailure)
+            assertEquals(listOf("ADD"), requireNotNull(database.checklistDao().getById("list-1")).pendingOps().map { it.type })
+
+            rejected = false
+            assertTrue(repo.syncChecklists(force = true).isSuccess)
+
+            assertEquals(listOf("B"), added)
+            assertFalse(requireNotNull(database.checklistDao().getById("list-1")).isDirty)
+            repo.close()
+        }
+
+    @Test
+    fun deleteChecklist_whenApiKeyRejected_staysQueued() =
+        runTest {
+            val remote = mutableListOf(serverList("A"))
+            val api =
+                FakeChecklistApi(
+                    remoteChecklists = remote,
+                    onDeleteChecklist = { throw unauthorized() },
+                )
+            val repo = onlineRepo(api)
+            assertTrue(repo.syncChecklists(force = true).isSuccess)
+
+            val result = repo.deleteChecklist("list-1")
+
+            assertTrue("the delete is queued, not failed", result.isSuccess)
+            val marked = requireNotNull(database.checklistDao().getByIdIncludingDeleted("list-1"))
+            assertTrue(marked.isDeleted)
+            assertTrue(marked.isDirty)
             repo.close()
         }
 
@@ -1410,6 +1482,459 @@ class OfflineChecklistsRepositoryTest {
             assertEquals(false, entity?.isDirty)
             assertEquals(true, entity?.items()?.single()?.completed)
         }
+
+    @Test
+    fun syncChecklists_whenQueuedOpsApplyOnTopOfRemoteEdits_createsNoLocalCopy() =
+        runTest {
+            database.checklistDao().insert(
+                bulkListEntity(
+                    listOf(
+                        ChecklistItem(index = 0, text = "A"),
+                        ChecklistItem(index = 1, text = "B", completed = true),
+                    ),
+                ).copy(
+                    pendingOpsJson = Gson().toJson(listOf(PendingItemOp(type = "CHECK", path = "1"))),
+                    isDirty = true,
+                ),
+            )
+            // Meanwhile the web app added "C".
+            val remote =
+                mutableListOf(
+                    Checklist(
+                        id = "list-1",
+                        title = "Groceries",
+                        category = API_CATEGORY_UNCATEGORIZED,
+                        type = "simple",
+                        items =
+                            listOf(
+                                ChecklistItem(index = 0, text = "A"),
+                                ChecklistItem(index = 1, text = "B"),
+                                ChecklistItem(index = 2, text = "C"),
+                            ),
+                        createdAt = "c",
+                        updatedAt = "u",
+                    ),
+                )
+            val api =
+                FakeChecklistApi(
+                    remoteChecklists = remote,
+                    onCheckItem = { _, path ->
+                        remote[0] =
+                            remote[0].copy(
+                                items = remote[0].items.mapIndexed { i, item -> if ("$i" == path) item.copy(completed = true) else item },
+                            )
+                        SuccessResponse(true)
+                    },
+                )
+            val repo =
+                OfflineChecklistsRepository(
+                    context = context,
+                    database = database,
+                    instanceId = instanceId,
+                    api = api,
+                    initialOnlineOverride = true,
+                    useSharedConnectivity = false,
+                )
+
+            assertTrue(repo.syncChecklists(force = true).isSuccess)
+
+            assertEquals(listOf("list-1"), database.checklistDao().getAllChecklists(instanceId).map { it.id })
+            assertEquals(0, repo.conflictsDetected.value)
+            val items = database.checklistDao().getById("list-1")?.items().orEmpty()
+            assertEquals(listOf("A", "B", "C"), items.map { it.text })
+            assertEquals(listOf(false, true, false), items.map { it.completed })
+        }
+
+    @Test
+    fun syncChecklists_whenQueuedRenameTargetsItemDeletedOnServer_keepsLocalCopy() =
+        runTest {
+            database.checklistDao().insert(
+                bulkListEntity(
+                    listOf(
+                        ChecklistItem(index = 0, text = "A"),
+                        ChecklistItem(index = 1, text = "Oat milk"),
+                    ),
+                ).copy(
+                    pendingOpsJson = Gson().toJson(listOf(PendingItemOp(type = "UPDATE", path = "1", text = "Oat milk"))),
+                    isDirty = true,
+                ),
+            )
+            // Meanwhile the web app deleted that item, so the rename cannot be applied.
+            val remote =
+                mutableListOf(
+                    Checklist(
+                        id = "list-1",
+                        title = "Groceries",
+                        category = API_CATEGORY_UNCATEGORIZED,
+                        type = "simple",
+                        items = listOf(ChecklistItem(index = 0, text = "A")),
+                        createdAt = "c",
+                        updatedAt = "u",
+                    ),
+                )
+            val api =
+                FakeChecklistApi(
+                    remoteChecklists = remote,
+                    onUpdateItem = { _, _, _ ->
+                        val body = "".toResponseBody("application/json".toMediaTypeOrNull())
+                        throw HttpException(Response.error<Any>(404, body))
+                    },
+                )
+            val repo =
+                OfflineChecklistsRepository(
+                    context = context,
+                    database = database,
+                    instanceId = instanceId,
+                    api = api,
+                    initialOnlineOverride = true,
+                    useSharedConnectivity = false,
+                )
+
+            assertTrue(repo.syncChecklists(force = true).isSuccess)
+
+            val stored = database.checklistDao().getAllChecklists(instanceId)
+            assertEquals(2, stored.size)
+            val copy = stored.single { it.id != "list-1" }
+            assertEquals("Groceries${OfflineChecklistsRepository.LOCAL_COPY_SUFFIX}", copy.title)
+            assertEquals(listOf("A", "Oat milk"), copy.items().map { it.text })
+            assertEquals(1, repo.conflictsDetected.value)
+        }
+
+    // ─── Conflict merge (#125) ───────────────────────────────────────────────
+
+    private suspend fun insertChecklistConflict() {
+        database.checklistDao().insert(bulkListEntity(listOf(ChecklistItem(index = 0, text = "Server item"))))
+        database.checklistDao().insert(
+            bulkListEntity(
+                listOf(
+                    ChecklistItem(index = 0, text = "Milk", completed = true),
+                    ChecklistItem(
+                        index = 1,
+                        text = "Bake",
+                        description = "for Sunday",
+                        children = listOf(ChecklistItem(index = 0, text = "Flour")),
+                    ),
+                ),
+            ).copy(
+                id = "copy-1",
+                title = "Groceries${OfflineChecklistsRepository.LOCAL_COPY_SUFFIX}",
+                isConflictCopy = true,
+                conflictOfId = "list-1",
+            ),
+        )
+    }
+
+    @Test
+    fun syncChecklists_keepsConflictCopiesAcrossSyncs() =
+        runTest {
+            insertChecklistConflict()
+            val remote = mutableListOf(serverList("Server item"))
+            val repo =
+                OfflineChecklistsRepository(
+                    context = context,
+                    database = database,
+                    instanceId = instanceId,
+                    api = FakeChecklistApi(remoteChecklists = remote),
+                    initialOnlineOverride = true,
+                    useSharedConnectivity = false,
+                )
+
+            assertTrue(repo.syncChecklists(force = true).isSuccess)
+
+            val stored = database.checklistDao().getAllChecklists(instanceId)
+            assertEquals(setOf("list-1", "copy-1"), stored.map { it.id }.toSet())
+            assertEquals(0, repo.conflictsDetected.value)
+        }
+
+    @Test
+    fun resolveConflictKeepMine_offline_queuesReplaceOpsAndDropsCopy() =
+        runTest {
+            insertChecklistConflict()
+            val repo =
+                OfflineChecklistsRepository(
+                    context = context,
+                    database = database,
+                    instanceId = instanceId,
+                    api = FakeChecklistApi(),
+                    initialOnlineOverride = false,
+                    useSharedConnectivity = false,
+                )
+
+            assertTrue(repo.resolveConflictKeepMine("copy-1").isSuccess)
+
+            assertNull(database.checklistDao().getById("copy-1"))
+            val original = requireNotNull(database.checklistDao().getById("list-1"))
+            assertTrue(original.isDirty)
+            assertEquals("Groceries", original.title)
+            assertEquals(listOf("Milk", "Bake"), original.items().map { it.text })
+            assertTrue(original.items()[0].completed)
+            assertEquals("for Sunday", original.items()[1].description)
+            assertEquals(listOf("Flour"), original.items()[1].children.orEmpty().map { it.text })
+            assertEquals(
+                listOf("DELETE@0", "ADD", "CHECK@0", "ADD", "UPDATE@1", "ADD@1"),
+                original.pendingOps().map { op ->
+                    when {
+                        op.type == "ADD" && op.parentIndex != null -> "ADD@${op.parentIndex}"
+                        op.path != null -> "${op.type}@${op.path}"
+                        else -> op.type
+                    }
+                },
+            )
+        }
+
+    @Test
+    fun resolveConflictKeepMine_online_replaysOpsOnServer() =
+        runTest {
+            insertChecklistConflict()
+            val calls = mutableListOf<String>()
+            val remote = mutableListOf(serverList("Server item"))
+            val api =
+                FakeChecklistApi(
+                    remoteChecklists = remote,
+                    onDeleteItem = { _, path ->
+                        calls += "DELETE $path"
+                        SuccessResponse(true)
+                    },
+                    onAddChecklistItem = { _, body ->
+                        calls += "ADD ${body.text}${body.parentIndex?.let { " under $it" }.orEmpty()}"
+                        SuccessResponse(true)
+                    },
+                    onCheckItem = { _, path ->
+                        calls += "CHECK $path"
+                        SuccessResponse(true)
+                    },
+                )
+            val repo =
+                OfflineChecklistsRepository(
+                    context = context,
+                    database = database,
+                    instanceId = instanceId,
+                    api = api,
+                    initialOnlineOverride = false,
+                    useSharedConnectivity = false,
+                )
+            assertTrue(repo.resolveConflictKeepMine("copy-1").isSuccess)
+            val online =
+                OfflineChecklistsRepository(
+                    context = context,
+                    database = database,
+                    instanceId = instanceId,
+                    api = api,
+                    initialOnlineOverride = true,
+                    useSharedConnectivity = false,
+                )
+
+            assertTrue(online.syncChecklists(force = true).isSuccess)
+
+            assertEquals(
+                listOf("DELETE 0", "ADD Milk", "CHECK 0", "ADD Bake", "ADD Flour under 1"),
+                calls,
+            )
+        }
+
+    @Test
+    fun resolveConflictKeepBoth_turnsCopyIntoLocalOnlyChecklist() =
+        runTest {
+            insertChecklistConflict()
+            val repo =
+                OfflineChecklistsRepository(
+                    context = context,
+                    database = database,
+                    instanceId = instanceId,
+                    api = FakeChecklistApi(),
+                    initialOnlineOverride = false,
+                    useSharedConnectivity = false,
+                )
+
+            assertTrue(repo.resolveConflictKeepBoth("copy-1").isSuccess)
+
+            val promoted = requireNotNull(database.checklistDao().getById("copy-1"))
+            assertFalse(promoted.isConflictCopy)
+            assertTrue(promoted.isLocalOnly)
+            assertTrue(promoted.isDirty)
+            assertTrue(repo.getConflictCopiesFlow().first().isEmpty())
+        }
+
+    @Test
+    fun resolveConflictKeepServer_dropsCopy() =
+        runTest {
+            insertChecklistConflict()
+            val repo =
+                OfflineChecklistsRepository(
+                    context = context,
+                    database = database,
+                    instanceId = instanceId,
+                    api = FakeChecklistApi(),
+                    initialOnlineOverride = false,
+                    useSharedConnectivity = false,
+                )
+
+            assertTrue(repo.resolveConflictKeepServer("copy-1").isSuccess)
+
+            assertEquals(listOf("list-1"), database.checklistDao().getAllChecklists(instanceId).map { it.id })
+        }
+
+    @Test
+    fun checkingItemOnConflictCopy_staysLocalAndIsNotQueued() =
+        runTest {
+            insertChecklistConflict()
+            val api =
+                FakeChecklistApi(
+                    onCheckItem = { _, _ -> error("a conflict copy must never be pushed") },
+                )
+            val repo =
+                OfflineChecklistsRepository(
+                    context = context,
+                    database = database,
+                    instanceId = instanceId,
+                    api = api,
+                    initialOnlineOverride = true,
+                    useSharedConnectivity = false,
+                )
+
+            assertTrue(repo.checkItem("copy-1", "1").isSuccess)
+
+            val copy = requireNotNull(database.checklistDao().getById("copy-1"))
+            assertTrue(copy.items()[1].completed)
+            assertFalse(copy.isDirty)
+            assertTrue(copy.pendingOps().isEmpty())
+        }
+
+    // ─── Stale cache: revalidation against the server ────────────────────────
+
+    private val cachedAt = "2026-11-29T10:00:00.000Z"
+    private val editedOnServerAt = "2026-11-29T10:05:00.000Z"
+
+    @Test
+    fun revalidate_replacesCleanRowWhenServerIsNewer() =
+        runTest {
+            database.checklistDao().insert(bulkListEntity(listOf(ChecklistItem(index = 0, text = "Milk"))).copy(updatedAt = cachedAt))
+            // An item was renamed and another added through the API after the last sync.
+            val remote = mutableListOf(serverList("Oat milk", "Bread").copy(updatedAt = editedOnServerAt))
+            val repo = onlineRepo(FakeChecklistApi(remoteChecklists = remote))
+
+            val result = repo.revalidateFromServer()
+
+            assertEquals(1, result.getOrThrow())
+            val row = requireNotNull(database.checklistDao().getById("list-1"))
+            assertEquals(listOf("Oat milk", "Bread"), row.items().map { it.text })
+            assertEquals(editedOnServerAt, row.updatedAt)
+            assertFalse(row.isDirty)
+        }
+
+    @Test
+    fun revalidate_leavesUpToDateRowUntouched() =
+        runTest {
+            database.checklistDao().insert(bulkListEntity(listOf(ChecklistItem(index = 0, text = "Milk"))).copy(updatedAt = cachedAt))
+            val remote = mutableListOf(serverList("Milk").copy(updatedAt = cachedAt))
+            val repo = onlineRepo(FakeChecklistApi(remoteChecklists = remote))
+
+            assertEquals(0, repo.revalidateFromServer().getOrThrow())
+        }
+
+    @Test
+    fun revalidate_keepsRowWithUnsentChanges() =
+        runTest {
+            val pending = listOf(PendingItemOp(type = "ADD", text = "Eggs"))
+            database.checklistDao().insert(
+                bulkListEntity(listOf(ChecklistItem(index = 0, text = "Milk"), ChecklistItem(index = 1, text = "Eggs"))).copy(
+                    updatedAt = cachedAt,
+                    isDirty = true,
+                    pendingOpsJson = Gson().toJson(pending),
+                ),
+            )
+            val remote = mutableListOf(serverList("Oat milk").copy(updatedAt = editedOnServerAt))
+            val repo = onlineRepo(FakeChecklistApi(remoteChecklists = remote))
+
+            assertEquals(0, repo.revalidateFromServer().getOrThrow())
+
+            val row = requireNotNull(database.checklistDao().getById("list-1"))
+            assertEquals(listOf("Milk", "Eggs"), row.items().map { it.text })
+            assertTrue(row.isDirty)
+            assertEquals(pending, row.pendingOps())
+        }
+
+    @Test
+    fun revalidate_addsNewAndRemovesDeletedButKeepsLocalRows() =
+        runTest {
+            insertChecklistConflict()
+            database.checklistDao().insert(bulkListEntity(emptyList()).copy(id = "gone-on-server"))
+            database.checklistDao().insert(bulkListEntity(emptyList()).copy(id = "local-only", isLocalOnly = true, isDirty = true))
+            database.checklistDao().insert(bulkListEntity(emptyList()).copy(id = "pending-delete", isDeleted = true, isDirty = true))
+            val remote =
+                mutableListOf(
+                    serverList("Server item"),
+                    serverList("New").copy(id = "new-on-server"),
+                    serverList("Still here").copy(id = "pending-delete"),
+                )
+            val repo = onlineRepo(FakeChecklistApi(remoteChecklists = remote))
+
+            assertEquals(2, repo.revalidateFromServer().getOrThrow())
+
+            val ids = database.checklistDao().getAllIncludingDeleted(instanceId).map { it.id }.toSet()
+            assertEquals(setOf("list-1", "copy-1", "local-only", "pending-delete", "new-on-server"), ids)
+            assertEquals(true, database.checklistDao().getByIdIncludingDeleted("pending-delete")?.isDeleted)
+        }
+
+    @Test
+    fun revalidate_whenOffline_doesNotCallTheServer() =
+        runTest {
+            database.checklistDao().insert(bulkListEntity(emptyList()))
+            var fetches = 0
+            val repo =
+                OfflineChecklistsRepository(
+                    context = context,
+                    database = database,
+                    instanceId = instanceId,
+                    api = FakeChecklistApi(beforeGetChecklists = { fetches++ }),
+                    initialOnlineOverride = false,
+                    useSharedConnectivity = false,
+                )
+
+            assertEquals(0, repo.revalidateFromServer().getOrThrow())
+            assertEquals(0, fetches)
+            assertEquals(1, database.checklistDao().getAllChecklists(instanceId).size)
+        }
+
+    @Test
+    fun revalidate_whenServerUnreachable_keepsCache() =
+        runTest {
+            database.checklistDao().insert(bulkListEntity(listOf(ChecklistItem(index = 0, text = "Milk"))))
+            val repo = onlineRepo(FakeChecklistApi(beforeGetChecklists = { throw unknownHost() }))
+
+            assertTrue(repo.revalidateFromServer().isFailure)
+            assertEquals(listOf("Milk"), database.checklistDao().getById("list-1")?.items()?.map { it.text })
+        }
+
+    @Test
+    fun syncChecklists_whenOneListCannotBePushed_stillRefreshesTheOthers() =
+        runTest {
+            database.checklistDao().insert(
+                bulkListEntity(listOf(ChecklistItem(index = 0, text = "A", completed = true))).copy(
+                    id = "stuck",
+                    isDirty = true,
+                    pendingOpsJson = Gson().toJson(listOf(PendingItemOp(type = "CHECK", path = "0"))),
+                ),
+            )
+            database.checklistDao().insert(bulkListEntity(listOf(ChecklistItem(index = 0, text = "Milk"))).copy(updatedAt = cachedAt))
+            val remote =
+                mutableListOf(
+                    serverList("A").copy(id = "stuck"),
+                    serverList("Oat milk", "Bread").copy(updatedAt = editedOnServerAt),
+                )
+            val repo =
+                onlineRepo(
+                    FakeChecklistApi(
+                        remoteChecklists = remote,
+                        onCheckItem = { _, _ -> throw IllegalStateException("check failed") },
+                    ),
+                )
+
+            assertTrue(repo.syncChecklists(force = true).isFailure)
+
+            assertEquals(true, database.checklistDao().getById("stuck")?.isDirty)
+            assertEquals(listOf("Oat milk", "Bread"), database.checklistDao().getById("list-1")?.items()?.map { it.text })
+        }
 }
 
 private class FakeChecklistApi(
@@ -1545,7 +2070,9 @@ private class FakeChecklistApi(
 
     override suspend fun getCategories(): CategoriesResponse = CategoriesResponse(Categories(notes = emptyList(), checklists = emptyList()))
 
-    override suspend fun getAdminOverview(): AdminOverviewResponse = AdminOverviewResponse()
+    override suspend fun getCurrentUser(): CurrentUserResponse = CurrentUserResponse()
+
+    override suspend fun getTheme(): ServerThemeResponse = ServerThemeResponse()
 
     override suspend fun getSummary(): SummaryResponse = SummaryResponse()
 
@@ -1622,6 +2149,16 @@ private class FakeChecklistApi(
         username: String,
     ): com.jotty.android.data.api.ItemSharesResponse =
         com.jotty.android.data.api.ItemSharesResponse(success = false)
+
+    override suspend fun uploadAttachment(
+        itemUuid: String,
+        file: okhttp3.MultipartBody.Part,
+    ): com.jotty.android.data.api.ApiResponse<com.jotty.android.data.api.AttachmentFile> = error("not used")
+
+    override suspend fun deleteAttachment(
+        itemUuid: String,
+        name: String,
+    ): com.jotty.android.data.api.SuccessResponse = com.jotty.android.data.api.SuccessResponse(true)
 
     override suspend fun getRelations(itemId: String): com.jotty.android.data.api.RelationsResponse =
         com.jotty.android.data.api.RelationsResponse()

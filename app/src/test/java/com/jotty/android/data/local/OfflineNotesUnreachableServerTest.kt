@@ -170,4 +170,44 @@ class OfflineNotesUnreachableServerTest {
             assertTrue(marked.isDirty)
             repo.close()
         }
+
+    @Test
+    fun updateNote_whenApiKeyRejected_savesLocallyAndSyncsLater() =
+        runTest {
+            var rejected = true
+            val api = FakeJottyApi()
+            api.updateNoteHandler = { id, body ->
+                if (rejected) {
+                    throw HttpException(Response.error<Any>(401, "".toResponseBody("application/json".toMediaTypeOrNull())))
+                }
+                val pushed =
+                    Note(
+                        id = id,
+                        title = body.title.orEmpty(),
+                        category = body.category ?: API_CATEGORY_UNCATEGORIZED,
+                        content = body.content.orEmpty(),
+                        createdAt = "2020-01-01T00:00:00Z",
+                        updatedAt = "2024-06-02T00:00:00Z",
+                    )
+                api.notesFromGet = listOf(pushed)
+                ApiResponse(true, pushed)
+            }
+            insertSyncedNote()
+            val repo = repo(api)
+
+            val result = repo.updateNote("n1", "Title", "edited with an old key", API_CATEGORY_UNCATEGORIZED)
+
+            assertTrue("a rejected API key must not fail the save", result.isSuccess)
+            val kept = requireNotNull(database.noteDao().getNoteById("n1"))
+            assertTrue(kept.isDirty)
+            assertEquals("edited with an old key", kept.content)
+
+            rejected = false
+            assertTrue(repo.syncNotes().isSuccess)
+
+            val synced = requireNotNull(database.noteDao().getNoteById("n1"))
+            assertFalse(synced.isDirty)
+            assertEquals("edited with an old key", synced.content)
+            repo.close()
+        }
 }

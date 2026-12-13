@@ -42,6 +42,7 @@ import com.jotty.android.data.api.JottyApi
 import com.jotty.android.data.api.TaskStatus
 import com.jotty.android.data.api.UpdateChecklistRequest
 import com.jotty.android.data.api.UpdateTaskItemStatusRequest
+import com.jotty.android.data.local.CHECKLIST_REVALIDATE_INTERVAL_MS
 import com.jotty.android.data.local.itemAtPath
 import com.jotty.android.data.preferences.SettingsRepository
 import com.jotty.android.ui.common.ChangeCategoryDialog
@@ -53,14 +54,17 @@ import com.jotty.android.ui.common.EditDropdownMenuItem
 import com.jotty.android.ui.common.ListFilterHeader
 import com.jotty.android.ui.common.ListDetailContainer
 import com.jotty.android.ui.common.ListScreenContent
+import com.jotty.android.ui.common.PersistedCategoryFilterEffect
 import com.jotty.android.ui.common.ListSortOption
 import com.jotty.android.ui.common.SortMenuButton
 import com.jotty.android.ui.common.sortedBy
 import com.jotty.android.ui.common.MainNestedScaffoldContentWindowInsets
 import com.jotty.android.ui.common.MainTabTopBarState
+import com.jotty.android.ui.common.RefreshOnResumeEffect
 import com.jotty.android.ui.common.RegisterMainTabTopBar
 import com.jotty.android.ui.common.SwipeToDeleteContainer
 import com.jotty.android.ui.common.mainScreenTabContentPadding
+import com.jotty.android.ui.common.saveFailedMessage
 import com.jotty.android.util.KanbanItemFieldsProbe
 import android.content.Intent
 import com.jotty.android.ui.common.ShareServerDialog
@@ -121,7 +125,7 @@ fun ChecklistsScreen(
     val showCreateDialog by vm.showCreateDialog.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val saveFailedMsg = stringResource(R.string.save_failed)
+    val saveFailedMsg = saveFailedMessage()
     val deleteFailedMsg = stringResource(R.string.delete_failed)
     val checklistDeletedMsg = stringResource(R.string.checklist_deleted)
     val undoLabel = stringResource(R.string.undo)
@@ -182,6 +186,9 @@ fun ChecklistsScreen(
 
     LaunchedEffect(Unit) { vm.loadChecklists() }
 
+    // Returning to the list (from another app, tab or an open checklist) shows the server's current state.
+    RefreshOnResumeEffect(enabled = selectedList == null) { vm.refreshQuietly() }
+
     BackHandler(enabled = selectedList != null) { vm.setSelectedList(null) }
     LaunchedEffect(tabReselectToken) {
         if (selectedList != null) {
@@ -189,15 +196,12 @@ fun ChecklistsScreen(
         }
     }
 
-    // Restore the persisted category filter once, then persist subsequent changes.
-    var filterRestored by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        settingsRepository.checklistsCategoryFilter.first()?.let { vm.setSelectedCategory(it) }
-        filterRestored = true
-    }
-    LaunchedEffect(selectedCategory, filterRestored) {
-        if (filterRestored) settingsRepository.setChecklistsCategoryFilter(selectedCategory)
-    }
+    PersistedCategoryFilterEffect(
+        selectedCategory = selectedCategory,
+        load = { settingsRepository.checklistsCategoryFilter.first() },
+        save = settingsRepository::setChecklistsCategoryFilter,
+        onRestore = vm::setSelectedCategory,
+    )
 
     val inChecklistDetail = selectedList != null
     RegisterMainTabTopBar(
@@ -549,6 +553,16 @@ private fun ChecklistDetailScreen(
 
     fun refresh() {
         detailVm.refreshItemsFromServer(onUpdated = onUpdate, onFailed = onSaveFailed)
+    }
+
+    // Show what the server has now: on open, on return, and every 30 s while the checklist is on
+    // screen. Paused while an item is being edited or a bulk action runs (item paths are positional).
+    RefreshOnResumeEffect(
+        key = checklist.id,
+        enabled = editingItemKey == null && !bulkInProgress,
+        pollIntervalMs = CHECKLIST_REVALIDATE_INTERVAL_MS,
+    ) {
+        detailVm.revalidate(checklist)?.let(onUpdate)
     }
 
     val isProject = isProjectChecklistType(checklist.type)

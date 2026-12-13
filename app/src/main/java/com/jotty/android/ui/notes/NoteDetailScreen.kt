@@ -84,6 +84,7 @@ import com.jotty.android.ui.common.ConfirmDeleteDialog
 import com.jotty.android.ui.common.DeleteDropdownMenuItem
 import com.jotty.android.ui.common.MainNestedScaffoldContentWindowInsets
 import com.jotty.android.ui.common.NoteDetailDateSubtitle
+import com.jotty.android.ui.common.NoteTagsLine
 import com.jotty.android.ui.common.ShareDropdownMenuItem
 import com.jotty.android.ui.common.ShareServerDialog
 import com.jotty.android.util.JottyItemRef
@@ -95,6 +96,7 @@ import com.jotty.android.util.formatNoteDate
 import com.jotty.android.util.noteContentContainsRawHtml
 import com.jotty.android.util.noteNeedsRichEditor
 import com.jotty.android.util.prepareWysiwygHtmlForMarkdown
+import com.jotty.android.util.tagList
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -132,6 +134,10 @@ internal fun NoteDetailScreen(
     markdownEditorMonospace: Boolean = false,
     api: JottyApi? = null,
     isOnline: Boolean = true,
+    /** False while the note only exists on this device, so there is nothing to attach files to. */
+    canUploadAttachments: Boolean = true,
+    /** Server id of the note when it differs from [note]'s id (a note created offline). */
+    attachmentNoteId: String? = null,
     onClone: (() -> Unit)? = null,
     /** Local notes for unique-title wikilink resolution when relations API is unavailable. */
     localNotesForLinks: List<Note> = emptyList(),
@@ -202,6 +208,22 @@ internal fun NoteDetailScreen(
             detailVm.setContent(value)
         }
     }
+
+    val attachmentTarget =
+        remember(api, note.id, attachmentNoteId, serverCapabilitiesKey, isOnline, canUploadAttachments, isEncrypted) {
+            NoteAttachmentTarget(
+                api = api,
+                noteId = attachmentNoteId ?: note.id,
+                capabilitiesKey = serverCapabilitiesKey,
+                disabledReason =
+                    when {
+                        !canUploadAttachments -> R.string.attachment_sync_note_first
+                        api == null || !isOnline -> R.string.attachment_needs_connection
+                        else -> null
+                    },
+                isEncrypted = isEncrypted,
+            )
+        }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -983,6 +1005,7 @@ internal fun NoteDetailScreen(
                                     customHeaders = customHeaders,
                                     serverCapabilitiesKey = serverCapabilitiesKey,
                                     compactTableToolbar = compactTableToolbar,
+                                    attachmentTarget = attachmentTarget,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             NoteEditMode.Markdown ->
@@ -995,6 +1018,7 @@ internal fun NoteDetailScreen(
                                     onCategoryChange = { detailVm.setCategory(it) },
                                     categorySuggestions = categorySuggestions,
                                     monospaceFont = markdownEditorMonospace,
+                                    attachmentTarget = attachmentTarget,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                         }
@@ -1011,6 +1035,14 @@ internal fun NoteDetailScreen(
                             NoteDetailDateSubtitle(
                                 updatedAtText = stringResource(R.string.note_updated_label, noteUpdatedLabel),
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                        val noteTags = remember(note.tags) { note.tagList() }
+                        if (noteTags.isNotEmpty()) {
+                            NoteTagsLine(
+                                tags = noteTags,
+                                maxLines = 2,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                             )
                         }
                         if (isEncrypted && isDecrypted) {

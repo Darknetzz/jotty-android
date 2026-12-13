@@ -1,5 +1,6 @@
 package com.jotty.android.ui.main
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -13,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -26,12 +28,18 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.jotty.android.R
 import com.jotty.android.data.api.ApiClient
+import com.jotty.android.data.api.checkApiKey
+import com.jotty.android.data.local.NetworkConnectivityMonitor
 import com.jotty.android.data.local.SyncBackupKind
 import com.jotty.android.data.preferences.JottyInstance
 import com.jotty.android.data.preferences.SettingsRepository
 import com.jotty.android.ui.categories.ManageCategoriesScreen
 import com.jotty.android.ui.checklists.OfflineChecklistsScreen
+import com.jotty.android.ui.common.ApiKeyRejectedBanner
+import com.jotty.android.ui.common.AuthScopedViewModels
+import com.jotty.android.ui.common.CloseStaleAuthScopesEffect
 import com.jotty.android.ui.common.LoadingState
+import com.jotty.android.ui.common.RefreshOnResumeEffect
 import com.jotty.android.ui.common.LocalReducedMotionEnabled
 import com.jotty.android.ui.common.accentColor
 import com.jotty.android.ui.common.navEnterTransition
@@ -39,6 +47,7 @@ import com.jotty.android.ui.common.navExitTransition
 import com.jotty.android.ui.common.navPopEnterTransition
 import com.jotty.android.ui.common.navPopExitTransition
 import com.jotty.android.ui.common.LocalMainTabTopBarController
+import com.jotty.android.ui.common.LocalOpenJottyApiKeySettings
 import com.jotty.android.ui.common.MainTabTopBarActions
 import com.jotty.android.ui.common.ProvideMainTabTopBarController
 import com.jotty.android.ui.notes.OfflineNotesScreen
@@ -47,9 +56,13 @@ import com.jotty.android.ui.settings.BehaviorSettingsScreen
 import com.jotty.android.ui.settings.DashboardOverviewScreen
 import com.jotty.android.ui.settings.SettingsScreen
 import com.jotty.android.ui.setup.SetupScreen
+import com.jotty.android.ui.sync.ConflictMergeScreen
 import com.jotty.android.ui.sync.PendingSyncDetailScreen
 import com.jotty.android.ui.sync.PendingSyncScreen
+import com.jotty.android.ui.theme.THEME_COLOR_SERVER
+import com.jotty.android.util.apiKeySettingsUrlFromServerUrl
 import com.jotty.android.util.createNoteImageLoader
+import com.jotty.android.util.refreshServerTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -60,6 +73,7 @@ private const val ROUTE_DASHBOARD = "dashboard"
 private const val ROUTE_BEHAVIOR = "behavior"
 private const val ROUTE_PENDING_SYNC = "pending_sync"
 private const val ROUTE_PENDING_SYNC_DETAIL = "pending_sync/{kind}/{id}"
+private const val ROUTE_CONFLICT_MERGE = "pending_sync/conflict/{kind}/{id}"
 
 /** Routes that only use [SettingsRepository], not a live [JottyApi] / current instance. */
 private val ROUTES_WITHOUT_API =
@@ -172,15 +186,53 @@ fun MainScreen(
         }
 
     val api =
-        remember(serverUrl, apiKey, currentInstance?.customHeaders) {
+        remember(serverUrl, apiKey, currentInstance?.customHeaders, currentInstance?.id) {
             val url = serverUrl
             val key = apiKey
             if (!url.isNullOrBlank() && !key.isNullOrBlank()) {
-                ApiClient.create(url, key, currentInstance?.customHeaders.orEmpty())
+                ApiClient.create(url, key, currentInstance?.customHeaders.orEmpty(), currentInstance?.id)
             } else {
                 null
             }
         }
+
+    // Screens whose ViewModels hold the API client get a fresh ViewModel store when this changes
+    // (AuthScopedViewModels), so the old instance's or key's repositories are closed.
+    val authScopeKey =
+        remember(currentInstance?.id, serverUrl, apiKey, currentInstance?.customHeaders) {
+            "${currentInstance?.id.orEmpty()}|${serverUrl.orEmpty()}|${apiKey.orEmpty()}|${currentInstance?.customHeaders.orEmpty()}"
+        }
+    CloseStaleAuthScopesEffect(authScopeKey)
+
+    // A rejected API key (HTTP 401): warn on every screen until the server accepts a key again.
+    val apiKeyRejected by NetworkConnectivityMonitor.isApiKeyRejected.collectAsStateWithLifecycle()
+    val offlineModeEnabled by settingsRepository.offlineModeEnabled.collectAsStateWithLifecycle(initialValue = true)
+    // New URL or key: forget the old verdict so the next request decides. Only a hash is saved,
+    // so a rotation (same key) keeps the warning and the key never lands in saved state.
+    val authHash = if (serverUrl == null || apiKey == null) null else "$serverUrl|$apiKey".hashCode()
+    var seenAuthHash by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(authHash, currentInstance?.id) {
+        val hash = authHash ?: return@LaunchedEffect
+        val instanceId = currentInstance?.id ?: return@LaunchedEffect
+        NetworkConnectivityMonitor.onInstanceActive(instanceId)
+        if (seenAuthHash != null && seenAuthHash != hash) {
+            NetworkConnectivityMonitor.reportApiKeyAccepted(instanceId)
+        }
+        seenAuthHash = hash
+    }
+    RefreshOnResumeEffect(key = api, enabled = apiKeyRejected && api != null) {
+        // The key may have been fixed on the server while the app was in the background.
+        api?.checkApiKey()
+    }
+
+    // Keep the cached Jotty theme fresh while the "Jotty server" theme colour is selected.
+    val themeColor by settingsRepository.themeColor.collectAsStateWithLifecycle(initialValue = "default")
+    LaunchedEffect(api, currentInstance?.id, themeColor) {
+        val instanceId = currentInstance?.id
+        if (themeColor == THEME_COLOR_SERVER && api != null && instanceId != null) {
+            refreshServerTheme(api, settingsRepository, instanceId)
+        }
+    }
 
     val mainRoutes = listOf(MainRoute.Checklists, MainRoute.Notes, MainRoute.Settings)
     val showBottomBar = currentRoute in mainRoutes.map { it.route }
@@ -204,7 +256,19 @@ fun MainScreen(
         }
     }
 
-    ProvideMainTabTopBarController {
+    val openBrowserFailedMsg = stringResource(R.string.open_jotty_browser_failed)
+    val uriHandler = LocalUriHandler.current
+    val openApiKeySettings: (() -> Unit)? =
+        remember(serverUrl, uriHandler, context, openBrowserFailedMsg) {
+            serverUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                {
+                    runCatching { uriHandler.openUri(apiKeySettingsUrlFromServerUrl(url)) }
+                        .onFailure { Toast.makeText(context, openBrowserFailedMsg, Toast.LENGTH_SHORT).show() }
+                    Unit
+                }
+            }
+        }
+    ProvideMainScreenLocals(openApiKeySettings) {
         val topBarController = LocalMainTabTopBarController.current
         val tabTopBarState = topBarController.state
         val suppressMainTopBar = topBarController.suppressMainTopBar
@@ -312,70 +376,75 @@ fun MainScreen(
             currentApi == null && !navHostWithoutApi ->
                 LoadingState(Modifier.fillMaxSize(), stringResource(R.string.loading))
             else ->
+                Column(Modifier.fillMaxSize().padding(padding)) {
+                if (apiKeyRejected && currentRoute != ROUTE_MANAGE_INSTANCES) {
+                    ApiKeyRejectedBanner(
+                        savesLocally = offlineModeEnabled,
+                        onEditInstance = { navController.navigate(ROUTE_MANAGE_INSTANCES) },
+                        onRetry = { scope.launch { currentApi?.checkApiKey() } },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
                 NavHost(
                     navController = navController,
                     startDestination = currentStart,
-                    modifier = Modifier.fillMaxSize().padding(padding),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                     enterTransition = navEnterTransition(reducedMotion),
                     exitTransition = navExitTransition(reducedMotion),
                     popEnterTransition = navPopEnterTransition(reducedMotion),
                     popExitTransition = navPopExitTransition(reducedMotion),
                 ) {
                     composable(MainRoute.Checklists.route) {
-                        val instanceId = currentInstance?.id
-                        val authFingerprint =
-                            remember(serverUrl, apiKey, currentInstance?.customHeaders) {
-                                "${serverUrl.orEmpty()}|${apiKey.orEmpty()}|${currentInstance?.customHeaders.orEmpty()}"
+                        AuthScopedViewModels(authScopeKey) {
+                            val instanceId = currentInstance?.id
+                            val checklistsApi = currentApi
+                            if (instanceId != null && checklistsApi != null) {
+                                OfflineChecklistsScreen(
+                                    api = checklistsApi,
+                                    settingsRepository = settingsRepository,
+                                    instanceId = instanceId,
+                                    authFingerprint = authScopeKey,
+                                    swipeToDeleteEnabled = swipeToDeleteEnabled,
+                                    tabReselectToken = checklistsTabReselectToken,
+                                    onOpenPendingSync = { navController.navigate(ROUTE_PENDING_SYNC) },
+                                    onManageCategories = { navController.navigate(ROUTE_MANAGE_CATEGORIES) },
+                                    initialChecklistId = deepLinkChecklistId,
+                                    onDeepLinkConsumed = { deepLinkChecklistId = null },
+                                )
+                            } else {
+                                LoadingState(Modifier.fillMaxSize(), stringResource(R.string.loading))
                             }
-                        val checklistsApi = currentApi
-                        if (instanceId != null && checklistsApi != null) {
-                            OfflineChecklistsScreen(
-                                api = checklistsApi,
-                                settingsRepository = settingsRepository,
-                                instanceId = instanceId,
-                                authFingerprint = authFingerprint,
-                                swipeToDeleteEnabled = swipeToDeleteEnabled,
-                                tabReselectToken = checklistsTabReselectToken,
-                                onOpenPendingSync = { navController.navigate(ROUTE_PENDING_SYNC) },
-                                onManageCategories = { navController.navigate(ROUTE_MANAGE_CATEGORIES) },
-                                initialChecklistId = deepLinkChecklistId,
-                                onDeepLinkConsumed = { deepLinkChecklistId = null },
-                            )
-                        } else {
-                            LoadingState(Modifier.fillMaxSize(), stringResource(R.string.loading))
                         }
                     }
                     composable(MainRoute.Notes.route) {
-                        val instanceId = currentInstance?.id
-                        val authFingerprint =
-                            remember(serverUrl, apiKey, currentInstance?.customHeaders) {
-                                "${serverUrl.orEmpty()}|${apiKey.orEmpty()}|${currentInstance?.customHeaders.orEmpty()}"
+                        AuthScopedViewModels(authScopeKey) {
+                            val instanceId = currentInstance?.id
+                            val notesApi = currentApi
+                            if (instanceId != null && notesApi != null) {
+                                OfflineNotesScreen(
+                                    api = notesApi,
+                                    settingsRepository = settingsRepository,
+                                    instanceId = instanceId,
+                                    authFingerprint = authScopeKey,
+                                    initialNoteId = deepLinkNoteId?.value,
+                                    onDeepLinkConsumed = { deepLinkNoteId?.value = null },
+                                    sharedText = sharedNoteText?.value,
+                                    onSharedTextConsumed = { sharedNoteText?.value = null },
+                                    swipeToDeleteEnabled = swipeToDeleteEnabled,
+                                    imageLoader = imageLoader,
+                                    jottyServerUrl = serverUrl,
+                                    apiKey = apiKey,
+                                    customHeaders = currentInstance?.customHeaders.orEmpty(),
+                                    tabReselectToken = notesTabReselectToken,
+                                    onOpenPendingSync = { navController.navigate(ROUTE_PENDING_SYNC) },
+                                    onManageCategories = { navController.navigate(ROUTE_MANAGE_CATEGORIES) },
+                                    onOpenChecklist = { checklistId ->
+                                        deepLinkChecklistId = checklistId
+                                    },
+                                )
+                            } else {
+                                LoadingState(Modifier.fillMaxSize(), stringResource(R.string.loading))
                             }
-                        val notesApi = currentApi
-                        if (instanceId != null && notesApi != null) {
-                            OfflineNotesScreen(
-                                api = notesApi,
-                                settingsRepository = settingsRepository,
-                                instanceId = instanceId,
-                                authFingerprint = authFingerprint,
-                                initialNoteId = deepLinkNoteId?.value,
-                                onDeepLinkConsumed = { deepLinkNoteId?.value = null },
-                                sharedText = sharedNoteText?.value,
-                                onSharedTextConsumed = { sharedNoteText?.value = null },
-                                swipeToDeleteEnabled = swipeToDeleteEnabled,
-                                imageLoader = imageLoader,
-                                jottyServerUrl = serverUrl,
-                                apiKey = apiKey,
-                                customHeaders = currentInstance?.customHeaders.orEmpty(),
-                                tabReselectToken = notesTabReselectToken,
-                                onOpenPendingSync = { navController.navigate(ROUTE_PENDING_SYNC) },
-                                onManageCategories = { navController.navigate(ROUTE_MANAGE_CATEGORIES) },
-                                onOpenChecklist = { checklistId ->
-                                    deepLinkChecklistId = checklistId
-                                },
-                            )
-                        } else {
-                            LoadingState(Modifier.fillMaxSize(), stringResource(R.string.loading))
                         }
                     }
                     composable(MainRoute.Settings.route) {
@@ -400,18 +469,23 @@ fun MainScreen(
                         )
                     }
                     composable(ROUTE_PENDING_SYNC) {
-                        val pendingApi = currentApi
-                        val pendingInstanceId = currentInstance?.id
-                        if (pendingApi != null && pendingInstanceId != null) {
-                            PendingSyncScreen(
-                                api = pendingApi,
-                                instanceId = pendingInstanceId,
-                                onOpenItem = { kind, id ->
-                                    navController.navigate("pending_sync/${kind.name}/$id")
-                                },
-                            )
-                        } else {
-                            LoadingState(modifier = Modifier.fillMaxSize(), message = stringResource(R.string.loading))
+                        AuthScopedViewModels(authScopeKey) {
+                            val pendingApi = currentApi
+                            val pendingInstanceId = currentInstance?.id
+                            if (pendingApi != null && pendingInstanceId != null) {
+                                PendingSyncScreen(
+                                    api = pendingApi,
+                                    instanceId = pendingInstanceId,
+                                    onOpenItem = { kind, id ->
+                                        navController.navigate("pending_sync/${kind.name}/$id")
+                                    },
+                                    onOpenConflict = { kind, id ->
+                                        navController.navigate("pending_sync/conflict/${kind.name}/$id")
+                                    },
+                                )
+                            } else {
+                                LoadingState(modifier = Modifier.fillMaxSize(), message = stringResource(R.string.loading))
+                            }
                         }
                     }
                     composable(
@@ -422,22 +496,51 @@ fun MainScreen(
                                 navArgument("id") { type = NavType.StringType },
                             ),
                     ) { entry ->
-                        val pendingApi = currentApi
-                        val pendingInstanceId = currentInstance?.id
-                        val kindName = entry.arguments?.getString("kind").orEmpty()
-                        val itemId = entry.arguments?.getString("id").orEmpty()
-                        val kind =
-                            runCatching { SyncBackupKind.valueOf(kindName) }.getOrNull()
-                        if (pendingApi != null && pendingInstanceId != null && kind != null && itemId.isNotBlank()) {
-                            PendingSyncDetailScreen(
-                                api = pendingApi,
-                                instanceId = pendingInstanceId,
-                                kind = kind,
-                                itemId = itemId,
-                                onBack = { navController.popBackStack() },
-                            )
-                        } else {
-                            LoadingState(modifier = Modifier.fillMaxSize(), message = stringResource(R.string.loading))
+                        AuthScopedViewModels(authScopeKey) {
+                            val pendingApi = currentApi
+                            val pendingInstanceId = currentInstance?.id
+                            val kindName = entry.arguments?.getString("kind").orEmpty()
+                            val itemId = entry.arguments?.getString("id").orEmpty()
+                            val kind =
+                                runCatching { SyncBackupKind.valueOf(kindName) }.getOrNull()
+                            if (pendingApi != null && pendingInstanceId != null && kind != null && itemId.isNotBlank()) {
+                                PendingSyncDetailScreen(
+                                    api = pendingApi,
+                                    instanceId = pendingInstanceId,
+                                    kind = kind,
+                                    itemId = itemId,
+                                    onBack = { navController.popBackStack() },
+                                )
+                            } else {
+                                LoadingState(modifier = Modifier.fillMaxSize(), message = stringResource(R.string.loading))
+                            }
+                        }
+                    }
+                    composable(
+                        route = ROUTE_CONFLICT_MERGE,
+                        arguments =
+                            listOf(
+                                navArgument("kind") { type = NavType.StringType },
+                                navArgument("id") { type = NavType.StringType },
+                            ),
+                    ) { entry ->
+                        AuthScopedViewModels(authScopeKey) {
+                            val conflictApi = currentApi
+                            val conflictInstanceId = currentInstance?.id
+                            val kind =
+                                runCatching { SyncBackupKind.valueOf(entry.arguments?.getString("kind").orEmpty()) }.getOrNull()
+                            val copyId = entry.arguments?.getString("id").orEmpty()
+                            if (conflictApi != null && conflictInstanceId != null && kind != null && copyId.isNotBlank()) {
+                                ConflictMergeScreen(
+                                    api = conflictApi,
+                                    instanceId = conflictInstanceId,
+                                    kind = kind,
+                                    copyId = copyId,
+                                    onBack = { navController.popBackStack() },
+                                )
+                            } else {
+                                LoadingState(modifier = Modifier.fillMaxSize(), message = stringResource(R.string.loading))
+                            }
                         }
                     }
                     composable(ROUTE_DASHBOARD) {
@@ -446,6 +549,8 @@ fun MainScreen(
                             DashboardOverviewScreen(
                                 api = dashboardApi,
                                 settingsRepository = settingsRepository,
+                                serverUrl = serverUrl,
+                                imageLoader = imageLoader,
                             )
                         } else {
                             LoadingState(Modifier.fillMaxSize(), stringResource(R.string.loading))
@@ -468,6 +573,7 @@ fun MainScreen(
                         }
                     }
                 }
+                }
         }
         }
     }
@@ -477,6 +583,17 @@ fun MainScreen(
  * Header control showing the current instance's accent dot; tapping opens a menu to switch between
  * configured instances or jump to "Manage instances". Hidden when only one instance is configured.
  */
+/** The top bar controller plus the "open API key settings" action for the rejected-key states. */
+@Composable
+private fun ProvideMainScreenLocals(
+    openApiKeySettings: (() -> Unit)?,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalOpenJottyApiKeySettings provides openApiKeySettings) {
+        ProvideMainTabTopBarController(content)
+    }
+}
+
 @Composable
 private fun InstanceSwitcher(
     instances: List<JottyInstance>,

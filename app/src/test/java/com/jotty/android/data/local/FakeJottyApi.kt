@@ -2,8 +2,8 @@ package com.jotty.android.data.local
 
 import com.jotty.android.data.api.API_CATEGORY_UNCATEGORIZED
 import com.jotty.android.data.api.AddItemRequest
-import com.jotty.android.data.api.AdminOverviewResponse
 import com.jotty.android.data.api.ApiResponse
+import com.jotty.android.data.api.AttachmentFile
 import com.jotty.android.data.api.Categories
 import com.jotty.android.data.api.CategoriesResponse
 import com.jotty.android.data.api.Checklist
@@ -11,6 +11,7 @@ import com.jotty.android.data.api.ChecklistItem
 import com.jotty.android.data.api.ChecklistsResponse
 import com.jotty.android.data.api.CreateChecklistRequest
 import com.jotty.android.data.api.CreateNoteRequest
+import com.jotty.android.data.api.CurrentUserResponse
 import com.jotty.android.data.api.HealthResponse
 import com.jotty.android.data.api.JottyApi
 import com.jotty.android.data.api.Note
@@ -18,6 +19,7 @@ import com.jotty.android.data.api.NotesResponse
 import com.jotty.android.data.api.CreateTaskStatusRequest
 import com.jotty.android.data.api.DEFAULT_TASK_STATUSES
 import com.jotty.android.data.api.SuccessResponse
+import com.jotty.android.data.api.ServerThemeResponse
 import com.jotty.android.data.api.SummaryResponse
 import com.jotty.android.data.api.TaskChecklist
 import com.jotty.android.data.api.TaskResponse
@@ -49,8 +51,28 @@ internal class FakeJottyApi(
     var updateNoteHandler: (suspend (String, UpdateNoteRequest) -> ApiResponse<Note>)? = null,
     var deleteNoteResult: suspend (String) -> SuccessResponse = { SuccessResponse(true) },
     var getTaskItemHandler: (suspend (String, String) -> com.jotty.android.data.api.TaskItemResponse)? = null,
+    var healthVersion: String? = "1",
+    var uploadAttachmentHandler: (suspend (String, okhttp3.MultipartBody.Part) -> AttachmentFile)? = null,
 ) : JottyApi {
-    override suspend fun health(): HealthResponse = HealthResponse("ok", "1", "")
+    var healthCalls = 0
+
+    override suspend fun health(): HealthResponse {
+        healthCalls++
+        return HealthResponse("ok", healthVersion, "")
+    }
+
+    override suspend fun uploadAttachment(
+        itemUuid: String,
+        file: okhttp3.MultipartBody.Part,
+    ): ApiResponse<AttachmentFile> {
+        val handler = requireNotNull(uploadAttachmentHandler) { "uploadAttachmentHandler not set" }
+        return ApiResponse(true, handler(itemUuid, file))
+    }
+
+    override suspend fun deleteAttachment(
+        itemUuid: String,
+        name: String,
+    ): SuccessResponse = SuccessResponse(true)
 
     override suspend fun getChecklists(
         category: String?,
@@ -167,7 +189,9 @@ internal class FakeJottyApi(
 
     override suspend fun getCategories() = CategoriesResponse(Categories(notes = emptyList(), checklists = emptyList()))
 
-    override suspend fun getAdminOverview(): AdminOverviewResponse = AdminOverviewResponse()
+    override suspend fun getCurrentUser(): CurrentUserResponse = CurrentUserResponse()
+
+    override suspend fun getTheme(): ServerThemeResponse = ServerThemeResponse()
 
     override suspend fun getSummary() = SummaryResponse()
 

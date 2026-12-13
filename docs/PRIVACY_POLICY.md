@@ -30,7 +30,7 @@ The app may store the following on your phone or tablet:
 | **App preferences** | Theme, behavior toggles, filters, and similar settings (DataStore) |
 | **Note decryption passphrases (optional)** | Only if you enable “Remember with biometric” after decrypting a note; encrypted with a biometric-protected key in the Android Keystore |
 | **Decrypted note content (temporary)** | Held in memory for the current session after you decrypt a note; cleared when the session ends |
-| **Debug log buffer** | Recent app log lines in memory (up to ~1,000 lines) for optional export from Settings → Troubleshooting |
+| **Debug logs** | Recent app log lines (up to about 1 MB, oldest removed first) in app-private storage, kept across restarts for optional export from Settings → Troubleshooting. Not included in backups; delete them with **Clear debug logs** or by uninstalling the app |
 
 Sensitive items (API keys, biometric passphrases, settings, and the local database) are **excluded** from Android automatic backup and device-to-device transfer where the platform supports those exclusions.
 
@@ -87,7 +87,7 @@ The app does not access contacts, SMS, phone identity, location, microphone, or 
 
 ## Debug log export
 
-You may **manually** export debug logs from Settings. An export can include app version, device model, Android version, instance name, **server URL**, and recent log lines (which may mention API paths or errors). **API keys and passphrases are not intentionally included**, but you should review exports before sharing them. Export is **user-initiated** only; logs are not uploaded automatically.
+You may **manually** export debug logs from Settings. An export can include app version, device model, Android version, instance name, **server URL**, and recent log lines from this and earlier sessions (which may mention API paths, errors or crash stack traces). **API keys and passphrases are not intentionally included**, but you should review exports before sharing them. Export is **user-initiated** only; logs are not uploaded automatically.
 
 ---
 

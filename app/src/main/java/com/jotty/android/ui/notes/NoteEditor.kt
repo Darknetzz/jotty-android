@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -28,6 +29,8 @@ import androidx.compose.ui.unit.isUnspecified
 import androidx.compose.ui.unit.sp
 import com.jotty.android.R
 import com.jotty.android.ui.common.CategorySelector
+import com.jotty.android.util.attachmentMarkdown
+import com.jotty.android.util.imageUrlMarkdown
 import com.jotty.android.util.noteContentContainsRawHtml
 
 @Composable
@@ -40,8 +43,10 @@ internal fun NoteEditor(
     onCategoryChange: ((String) -> Unit)? = null,
     categorySuggestions: List<String> = emptyList(),
     monospaceFont: Boolean = false,
+    attachmentTarget: NoteAttachmentTarget? = null,
     modifier: Modifier = Modifier,
 ) {
+    var showAttachmentDialog by rememberSaveable { mutableStateOf(false) }
     val scrollState = rememberScrollState()
     // Track selection locally so the formatting toolbar can wrap/insert at the cursor, while still
     // exposing a plain-String API to callers via onContentChange.
@@ -114,6 +119,7 @@ internal fun NoteEditor(
         MarkdownToolbar(
             value = contentField,
             onValueChange = { updateContentField(it) },
+            onInsertAttachment = { showAttachmentDialog = true },
         )
         OutlinedTextField(
             value = contentField,
@@ -133,6 +139,20 @@ internal fun NoteEditor(
             },
             minLines = 12,
             shape = RoundedCornerShape(12.dp),
+        )
+    }
+    if (showAttachmentDialog) {
+        NoteAttachmentDialog(
+            target = attachmentTarget,
+            onDismiss = { showAttachmentDialog = false },
+            onInsertImageUrl = { url ->
+                showAttachmentDialog = false
+                updateContentField(insertAtCursor(contentField, imageUrlMarkdown(url)))
+            },
+            onUploaded = { file ->
+                showAttachmentDialog = false
+                updateContentField(insertAtCursor(contentField, attachmentMarkdown(file)))
+            },
         )
     }
 }

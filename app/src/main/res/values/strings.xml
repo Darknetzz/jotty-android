@@ -41,6 +41,11 @@
     <string name="error_rate_limited">Too many requests. Try again later.</string>
     <string name="request_failed">Request failed</string>
     <string name="error_invalid_api_key">Invalid or expired API key</string>
+    <string name="api_key_rejected_title">API key rejected</string>
+    <string name="api_key_rejected_body_local">Jotty did not accept the API key for this instance. Changes you make are saved on this device and will sync once you update the key.</string>
+    <string name="api_key_rejected_body_online">Jotty did not accept the API key for this instance. Changes can\'t be saved until you update the key.</string>
+    <string name="api_key_rejected_hint">Update the API key under Settings → Manage instances.</string>
+    <string name="save_failed_api_key">Couldn\'t save: the API key was rejected.</string>
     <string name="error_access_denied">Access denied</string>
     <string name="error_ssl_or_certificate">Secure connection failed. Check HTTPS URL and certificate.</string>
     <string name="error_ssl_hostname_mismatch">The server did not recognize this hostname. Use the exact URL shown in your browser (including https:// and any path).</string>
@@ -354,6 +359,7 @@
     <string name="setup_step_optional">Step 2: Optional details</string>
     <string name="setup_show_advanced">Show optional details</string>
     <string name="setup_hide_advanced">Hide optional details</string>
+    <string name="open_jotty_api_key_settings">Open API key settings in Jotty</string>
     <string name="open_jotty_browser_failed">Couldn\'t open Jotty in your browser.</string>
     <string name="show">Show</string>
     <string name="hide">Hide</string>
@@ -417,7 +423,7 @@
     <string name="conn_hint_url_format">Enter a full address like https://jotty.example.com.</string>
     <string name="conn_hint_export_logs">If this keeps happening, export debug logs from Settings → Troubleshooting.</string>
     <string name="conn_hint_key_copy">Check that the whole key was pasted, with no extra spaces.</string>
-    <string name="conn_hint_key_regenerate">The key may have been revoked; create a new one in Jotty under Profile → API Keys.</string>
+    <string name="conn_hint_key_regenerate">The key may have been revoked; create a new one in Jotty under Settings → Profile.</string>
     <string name="conn_hint_proxy_headers">If an access gateway protects Jotty, add its auth headers under Advanced → Custom headers.</string>
     <string name="conn_hint_wait">Wait a moment and try again.</string>
     <string name="conn_hint_proxy_upstream">Check that your reverse proxy points to the right Jotty host and port.</string>
@@ -548,6 +554,21 @@
     <string name="wysiwyg_insert_link_hint">URL</string>
     <string name="wysiwyg_insert_image_title">Insert image</string>
     <string name="wysiwyg_insert_image_hint">Image URL</string>
+    <!-- Attach files to notes (Jotty 1.31+) -->
+    <string name="attachment_dialog_title">Insert image or file</string>
+    <string name="attachment_pick_media">Photo or video</string>
+    <string name="attachment_pick_file">File</string>
+    <string name="attachment_uploading">Uploading…</string>
+    <string name="attachment_needs_newer_server">Uploading from this device needs Jotty 1.31 or newer on the server.</string>
+    <string name="attachment_needs_connection">Uploading needs a connection to the server.</string>
+    <string name="attachment_sync_note_first">This note is only on this device. Sync it before attaching files.</string>
+    <string name="attachment_error_too_large">The file is larger than the server allows.</string>
+    <string name="attachment_error_forbidden">You are not allowed to add files to this note.</string>
+    <string name="attachment_error_unreachable">Could not reach the server. The file was not uploaded.</string>
+    <string name="attachment_error_failed">Upload failed: %1$s</string>
+    <string name="attachment_encrypted_title">Attach to an encrypted note?</string>
+    <string name="attachment_encrypted_message">The note stays encrypted, but the file itself is stored on the server without encryption. Anyone who can open the note in Jotty can open the file.</string>
+    <string name="attachment_encrypted_confirm">Attach anyway</string>
     <string name="wysiwyg_insert">Insert</string>
     <string name="encrypted_note_visual_editor_warning">Encrypted note — visual editing is risky. Tables and HTML can be mangled when saving. Use Markdown source, or save from view mode (tap Save without Edit) to re-encrypt without opening the visual editor.</string>
     <string name="encrypted_note_visual_editor_confirm_title">Use visual editor on this encrypted note?</string>
@@ -599,7 +620,7 @@
     <string name="motion_effects_system">System</string>
     <string name="settings_category_troubleshooting">Troubleshooting</string>
     <string name="export_debug_logs">Export debug logs</string>
-    <string name="export_debug_logs_description">Save recent in-app diagnostics (sync, encryption, etc.) to share for troubleshooting.</string>
+    <string name="export_debug_logs_description">Save recent in-app diagnostics (sync, encryption, crashes) to share for troubleshooting. Logs are kept on this device across restarts.</string>
     <string name="export_debug_logs_action">Share</string>
     <string name="export_debug_logs_save">Save</string>
     <string name="export_debug_logs_failed">Could not export debug logs</string>
@@ -608,6 +629,10 @@
     <string name="export_debug_logs_saved_downloads">Saved to Downloads: %1$s</string>
     <string name="export_debug_logs_saved_picker">Log file saved</string>
     <string name="export_debug_logs_save_failed">Could not save log file</string>
+    <string name="clear_debug_logs">Clear debug logs</string>
+    <string name="clear_debug_logs_description">Delete the diagnostics stored on this device.</string>
+    <string name="clear_debug_logs_action">Clear</string>
+    <string name="clear_debug_logs_done">Debug logs cleared</string>
     <string name="report_github_issue">Report an issue</string>
     <string name="report_github_issue_description">Found a bug or have a suggestion? Open an issue on GitHub — debug logs help when reporting problems.</string>
     <string name="offline_mode">Local storage &amp; sync</string>
@@ -683,7 +708,34 @@
     <string name="sync_diff_empty">No differences</string>
     <string name="conflict_copy_pending">1 local copy needs review.</string>
     <string name="conflict_copies_pending">%d local copies need review.</string>
-    <string name="view_conflicts">View copies</string>
+    <string name="view_conflicts">Resolve</string>
+    <string name="app_language">Language</string>
+    <string name="app_language_system">System default</string>
+    <string name="app_language_name_en" translatable="false">English</string>
+    <string name="app_language_name_nb" translatable="false">Norsk bokmål</string>
+    <string name="pending_sync_conflicts_heading">Conflicts</string>
+    <string name="pending_sync_conflicts_subtitle">Your version was kept as a local copy because the server changed too. Open one to compare and choose what to keep.</string>
+    <string name="conflict_merge_title">Resolve conflict</string>
+    <string name="conflict_copy_saved_at">Local copy from %1$s</string>
+    <string name="conflict_diff_heading">Server vs yours</string>
+    <string name="conflict_diff_legend">Red lines are only on the server; green lines are only in your version. Bold highlights mark the changed words.</string>
+    <string name="conflict_original_missing">The original is no longer on this device (deleted on the server, or the copy predates linking). You can keep your copy as a separate item or discard it.</string>
+    <string name="conflict_gone">This conflict was already resolved.</string>
+    <string name="conflict_keep_server">Keep server version</string>
+    <string name="conflict_keep_server_confirm">Discard your local copy and keep the server version? This cannot be undone.</string>
+    <string name="conflict_discard_copy">Discard my copy</string>
+    <string name="conflict_keep_mine">Keep my version</string>
+    <string name="conflict_keep_mine_note_confirm">Replace the server version with yours? The server version is overwritten when this syncs.</string>
+    <string name="conflict_keep_mine_checklist_confirm">Replace the server checklist with yours? Its items are deleted and yours are added again, so item history and authors are reset.</string>
+    <string name="conflict_keep_both">Keep both</string>
+    <string name="conflict_keep_both_confirm">Keep your copy as a separate item? It syncs to the server under its own title, which you can rename.</string>
+    <string name="conflict_edit_merged">Edit a merged version</string>
+    <string name="conflict_start_from_mine">Start from mine</string>
+    <string name="conflict_start_from_server">Start from server</string>
+    <string name="conflict_merged_content">Content</string>
+    <string name="conflict_save_merged">Save merged version</string>
+    <string name="conflict_save_merged_confirm">Replace the server version with this merged text? The server version is overwritten when this syncs.</string>
+    <string name="conflict_encrypted_no_merge">Encrypted notes cannot be merged here. Pick one version, or keep both and merge them after unlocking.</string>
     <string name="account">Account</string>
     <string name="manage_instances">Manage instances</string>
     <string name="manage_instances_description">Add, edit, or remove saved Jotty servers</string>
@@ -738,7 +790,6 @@
     <string name="server_version_newer_warning">This Jotty server (%1$s) is newer than the version this app has been checked against. Core features should still work; some new server features may be missing or behave differently.</string>
     <string name="stat_notes">Notes</string>
     <string name="stat_checklists">Checklists</string>
-    <string name="stat_users">Users</string>
     <string name="stat_done_percent">Done %%</string>
     <string name="stat_items">Items</string>
     <string name="stat_tasks">Tasks</string>
@@ -751,7 +802,6 @@
     <string name="dashboard_tasks_title">Tasks</string>
     <string name="dashboard_completion_format">%1$d%% complete</string>
     <string name="dashboard_personal_section_title">Your overview</string>
-    <string name="dashboard_admin_section_title">Server overview</string>
 
     <!-- Biometric passphrase protection -->
     <string name="biometric_prompt_title">Unlock passphrase</string>
@@ -785,4 +835,14 @@
     <string name="biometric_enrollment_changed_message_one">Your device\'s fingerprint or face unlock was changed. For security, the remembered passphrase for 1 note was cleared. Enter that note\'s passphrase to decrypt, then you can save it with biometric again.</string>
     <string name="biometric_enrollment_changed_message_many">Your device\'s fingerprint or face unlock was changed. For security, %1$d remembered passphrases were cleared. Enter each note\'s passphrase to decrypt, then you can save with biometric again.</string>
     <string name="clear">Clear</string>
+    <string name="theme_server">Jotty server</string>
+    <string name="theme_server_hint">Uses the colours of the theme you picked in Jotty on the current server (Jotty 1.29 or newer). A fixed Jotty theme decides light or dark itself. Until the colours have loaded, and on older servers, the default theme is used.</string>
+    <string name="tags_filter_label">Tags</string>
+    <string name="tags_filter_all">All tags</string>
+    <string name="dashboard_account_section_title">Account</string>
+    <string name="account_role_owner">System owner</string>
+    <string name="account_role_admin">Admin</string>
+    <string name="account_role_user">User</string>
+    <string name="account_encryption_label">Encryption</string>
+    <string name="account_last_login_label">Last login</string>
 </resources>

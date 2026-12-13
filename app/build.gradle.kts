@@ -21,7 +21,9 @@ val buildDateUtc = Instant.now().toString()
 
 extensions.configure<ApplicationExtension> {
     namespace = "com.jotty.android"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.jotty.android"
@@ -73,6 +75,13 @@ extensions.configure<ApplicationExtension> {
         compose = true
     }
 
+    // The in-app language picker (util/AppLocale.kt) needs every language present, not just the device's.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
         // CI points Robolectric's android-all download at a mirror (Maven Central rate-limits shared runners).
@@ -115,13 +124,13 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation(libs.reorderable)
 
-    implementation("androidx.core:core-ktx:1.18.0") // 1.19+ requires compileSdk 37 (see Dependabot PR #54)
-    implementation("androidx.lifecycle:lifecycle-process:2.10.0") // 2.11+ requires compileSdk 37
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
+    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.lifecycle:lifecycle-process:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0") // 2.11+ requires compileSdk 37
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
-    implementation("androidx.navigation:navigation-compose:2.9.8") // 2.10+ requires compileSdk 37 (see Dependabot PR #98)
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
+    implementation("androidx.navigation:navigation-compose:2.10.2")
 
     // Retrofit for REST API
     implementation("com.squareup.retrofit2:retrofit:3.0.0")
@@ -154,7 +163,7 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
 
     // Biometric authentication (note passphrase protection)
-    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.biometric:biometric:1.4.0")
     // FragmentActivity is required by BiometricPrompt; declared explicitly to avoid relying on transitive resolution.
     implementation("androidx.fragment:fragment-ktx:1.9.1")
 

@@ -72,3 +72,20 @@ fun NoteDetailDateSubtitle(
         overflow = TextOverflow.Ellipsis,
     )
 }
+
+/** The note's tags as `#one  #two` on [maxLines] lines, in the accent colour. */
+@Composable
+fun NoteTagsLine(
+    tags: List<String>,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+) {
+    Text(
+        text = tags.joinToString("  ") { "#$it" },
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}

@@ -37,6 +37,32 @@ internal fun isJottyMediaPath(path: String?): Boolean {
 }
 
 /**
+ * URL to fetch (with the API key) for a sub-resource the WYSIWYG WebView asks for, or null when
+ * the WebView should load it itself. The editor page is a local file, so a root-relative Jotty
+ * media path such as `/api/attachment/...` arrives as `file:///api/attachment/...`.
+ */
+internal fun wysiwygMediaRequestUrl(
+    requestUrl: String,
+    baseUrl: String?,
+): String? =
+    try {
+        val parsed = URI(requestUrl)
+        when (parsed.scheme?.lowercase()) {
+            "http", "https" -> requestUrl
+            "file" ->
+                if (!baseUrl.isNullOrBlank() && isJottyMediaPath(parsed.rawPath)) {
+                    val pathAndQuery = parsed.rawPath + (parsed.rawQuery?.let { "?$it" } ?: "")
+                    resolveNoteImageUrl(pathAndQuery, baseUrl)
+                } else {
+                    null
+                }
+            else -> null
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+/**
  * Rewrites Jotty media URLs to the configured instance origin while preserving path/query.
  * Notes authored in the web UI may reference a LAN IP or hostname that differs from the app instance URL.
  */

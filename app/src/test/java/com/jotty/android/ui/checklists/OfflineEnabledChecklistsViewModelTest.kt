@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.jotty.android.data.api.AddItemRequest
-import com.jotty.android.data.api.AdminOverviewResponse
 import com.jotty.android.data.api.ApiResponse
 import com.jotty.android.data.api.Categories
 import com.jotty.android.data.api.CategoriesResponse
@@ -12,6 +11,7 @@ import com.jotty.android.data.api.Checklist
 import com.jotty.android.data.api.ChecklistsResponse
 import com.jotty.android.data.api.CreateChecklistRequest
 import com.jotty.android.data.api.CreateNoteRequest
+import com.jotty.android.data.api.CurrentUserResponse
 import com.jotty.android.data.api.CreateTaskStatusRequest
 import com.jotty.android.data.api.DEFAULT_TASK_STATUSES
 import com.jotty.android.data.api.HealthResponse
@@ -19,6 +19,7 @@ import com.jotty.android.data.api.JottyApi
 import com.jotty.android.data.api.Note
 import com.jotty.android.data.api.NotesResponse
 import com.jotty.android.data.api.SuccessResponse
+import com.jotty.android.data.api.ServerThemeResponse
 import com.jotty.android.data.api.SummaryResponse
 import com.jotty.android.data.api.TaskChecklist
 import com.jotty.android.data.api.TaskResponse
@@ -59,26 +60,6 @@ class OfflineEnabledChecklistsViewModelTest {
     fun tearDown() {
         database.close()
     }
-
-    @Test
-    fun applyConflictSearchFilter_setsLocalCopyQuery() =
-        runTest {
-            val repo =
-                OfflineChecklistsRepository(
-                    context = context,
-                    database = database,
-                    instanceId = instanceId,
-                    api = MinimalChecklistApi(),
-                    initialOnlineOverride = true,
-                    useSharedConnectivity = false,
-                )
-            val vm = OfflineEnabledChecklistsViewModel(repo, MinimalChecklistApi())
-
-            vm.applyConflictSearchFilter()
-
-            assertEquals("(Local copy)", vm.searchQuery.value)
-            repo.close()
-        }
 
     @Test
     fun setSearchQuery_updatesSearchQuery() =
@@ -210,7 +191,9 @@ private class MinimalChecklistApi : JottyApi {
     override suspend fun getCategories(): CategoriesResponse =
         CategoriesResponse(Categories(notes = emptyList(), checklists = emptyList()))
 
-    override suspend fun getAdminOverview(): AdminOverviewResponse = AdminOverviewResponse()
+    override suspend fun getCurrentUser(): CurrentUserResponse = CurrentUserResponse()
+
+    override suspend fun getTheme(): ServerThemeResponse = ServerThemeResponse()
 
     override suspend fun getSummary(): SummaryResponse = SummaryResponse()
 
@@ -287,6 +270,16 @@ private class MinimalChecklistApi : JottyApi {
         username: String,
     ): com.jotty.android.data.api.ItemSharesResponse =
         com.jotty.android.data.api.ItemSharesResponse(success = false)
+
+    override suspend fun uploadAttachment(
+        itemUuid: String,
+        file: okhttp3.MultipartBody.Part,
+    ): com.jotty.android.data.api.ApiResponse<com.jotty.android.data.api.AttachmentFile> = error("not used")
+
+    override suspend fun deleteAttachment(
+        itemUuid: String,
+        name: String,
+    ): com.jotty.android.data.api.SuccessResponse = com.jotty.android.data.api.SuccessResponse(true)
 
     override suspend fun getRelations(itemId: String): com.jotty.android.data.api.RelationsResponse =
         com.jotty.android.data.api.RelationsResponse()

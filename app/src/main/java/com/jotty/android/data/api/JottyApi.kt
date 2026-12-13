@@ -164,9 +164,13 @@ interface JottyApi {
     @GET("api/categories")
     suspend fun getCategories(): CategoriesResponse
 
-    /** Admin-only: dashboard overview. Returns 403 if not admin. May not exist on all servers. */
-    @GET("api/admin/overview")
-    suspend fun getAdminOverview(): AdminOverviewResponse
+    /** The API key owner's profile and preferences (no secrets). */
+    @GET("api/user")
+    suspend fun getCurrentUser(): CurrentUserResponse
+
+    /** The API key owner's theme as CSS custom properties. Jotty 1.29+; 404 on older servers. */
+    @GET("api/theme")
+    suspend fun getTheme(): ServerThemeResponse
 
     /** User summary (notes, checklists, items). Works for all authenticated users. */
     @GET("api/summary")
@@ -195,6 +199,25 @@ interface JottyApi {
         @Path("itemId") itemId: String,
         @Path("username") username: String,
     ): ItemSharesResponse
+
+    /**
+     * Attach a file to a note or checklist (Jotty 1.31+; 404/405 on older servers). The file is
+     * only stored: put the returned [AttachmentFile.url] in the item's content to show it.
+     * 413 when the file is over the server's maximum file size.
+     */
+    @Multipart
+    @POST("api/attachment/{itemUuid}")
+    suspend fun uploadAttachment(
+        @Path("itemUuid") itemUuid: String,
+        @Part file: okhttp3.MultipartBody.Part,
+    ): ApiResponse<AttachmentFile>
+
+    /** Remove an attached file (Jotty 1.31+). */
+    @DELETE("api/attachment/{itemUuid}/{name}")
+    suspend fun deleteAttachment(
+        @Path("itemUuid") itemUuid: String,
+        @Path("name") name: String,
+    ): SuccessResponse
 
     /** Linked notes/checklists for an item (404 on older Jotty without relations index). */
     @GET("api/relations/{itemId}")

@@ -109,4 +109,18 @@ class MarkdownToolbarTest {
         assertEquals("docs", updated.text)
         assertEquals(TextRange(0, 4), updated.selection)
     }
+
+    @Test
+    fun insertAtCursor_insertsAtTheCursor() {
+        val updated = insertAtCursor(TextFieldValue("hello world", TextRange(6)), "![a](b) ")
+        assertEquals("hello ![a](b) world", updated.text)
+        assertEquals(TextRange(14), updated.selection)
+    }
+
+    @Test
+    fun insertAtCursor_replacesTheSelection() {
+        val updated = insertAtCursor(TextFieldValue("hello world", TextRange(11, 6)), "[f](u)")
+        assertEquals("hello [f](u)", updated.text)
+        assertEquals(TextRange(12), updated.selection)
+    }
 }

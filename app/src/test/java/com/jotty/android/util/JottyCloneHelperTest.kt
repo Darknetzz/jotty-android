@@ -1,7 +1,6 @@
 package com.jotty.android.util
 
 import com.jotty.android.data.api.AddItemRequest
-import com.jotty.android.data.api.AdminOverviewResponse
 import com.jotty.android.data.api.ApiResponse
 import com.jotty.android.data.api.CategoriesResponse
 import com.jotty.android.data.api.Checklist
@@ -9,6 +8,7 @@ import com.jotty.android.data.api.ChecklistItem
 import com.jotty.android.data.api.ChecklistsResponse
 import com.jotty.android.data.api.CreateChecklistRequest
 import com.jotty.android.data.api.CreateNoteRequest
+import com.jotty.android.data.api.CurrentUserResponse
 import com.jotty.android.data.api.CreateTaskStatusRequest
 import com.jotty.android.data.api.HealthResponse
 import com.jotty.android.data.api.JottyApi
@@ -22,6 +22,7 @@ import com.jotty.android.data.api.ShareGrantRequest
 import com.jotty.android.data.api.SharesListResponse
 import com.jotty.android.data.api.SortItemsRequest
 import com.jotty.android.data.api.SuccessResponse
+import com.jotty.android.data.api.ServerThemeResponse
 import com.jotty.android.data.api.SummaryResponse
 import com.jotty.android.data.api.TaskItemResponse
 import com.jotty.android.data.api.TaskResponse
@@ -297,7 +298,9 @@ class JottyCloneHelperTest {
 
         override suspend fun getCategories(): CategoriesResponse = unsupported()
 
-        override suspend fun getAdminOverview(): AdminOverviewResponse = unsupported()
+        override suspend fun getCurrentUser(): CurrentUserResponse = unsupported()
+
+        override suspend fun getTheme(): ServerThemeResponse = unsupported()
 
         override suspend fun getSummary(): SummaryResponse = unsupported()
 
@@ -317,6 +320,16 @@ class JottyCloneHelperTest {
             itemId: String,
             username: String,
         ): ItemSharesResponse = unsupported()
+
+        override suspend fun uploadAttachment(
+            itemUuid: String,
+            file: okhttp3.MultipartBody.Part,
+        ): com.jotty.android.data.api.ApiResponse<com.jotty.android.data.api.AttachmentFile> = error("not used")
+
+        override suspend fun deleteAttachment(
+            itemUuid: String,
+            name: String,
+        ): com.jotty.android.data.api.SuccessResponse = com.jotty.android.data.api.SuccessResponse(true)
 
         override suspend fun getRelations(itemId: String): RelationsResponse = unsupported()
 

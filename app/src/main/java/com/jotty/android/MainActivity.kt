@@ -1,5 +1,6 @@
 package com.jotty.android
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -10,6 +11,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -18,8 +20,13 @@ import com.jotty.android.ui.common.ProvideReducedMotion
 import com.jotty.android.ui.notes.LocalReaderTextScale
 import com.jotty.android.ui.theme.DEFAULT_CUSTOM_ACCENT_HEX
 import com.jotty.android.ui.theme.JottyTheme
+import com.jotty.android.util.AppLocale
 
 class MainActivity : FragmentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
+
     /** Shared mutable state for deep-link note ID, updated by both onCreate and onNewIntent. */
     private val deepLinkNoteId = mutableStateOf<String?>(null)
 
@@ -41,12 +48,16 @@ class MainActivity : FragmentActivity() {
             val themeCustomTintedBackgrounds by settingsRepository.themeCustomTintedBackgrounds.collectAsStateWithLifecycle(
                 initialValue = false,
             )
+            val currentInstanceId by settingsRepository.currentInstanceId.collectAsStateWithLifecycle(initialValue = null)
+            val serverTheme by remember(currentInstanceId) { settingsRepository.serverTheme(currentInstanceId) }
+                .collectAsStateWithLifecycle(initialValue = null)
             val readerTextScale by settingsRepository.readerTextScale.collectAsStateWithLifecycle(initialValue = 1.0f)
             JottyTheme(
                 themeMode = themeMode,
                 themeColor = themeColor,
                 themeCustomAccentHex = themeCustomAccentHex,
                 themeCustomTintedBackgrounds = themeCustomTintedBackgrounds,
+                serverTheme = serverTheme,
             ) {
                 ProvideReducedMotion(settingsRepository = settingsRepository) {
                     CompositionLocalProvider(LocalReaderTextScale provides readerTextScale) {

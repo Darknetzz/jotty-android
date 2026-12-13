@@ -42,6 +42,18 @@ data class NoteEntity(
     /** Epoch ms when local edits first made this row dirty (null when clean). */
     @ColumnInfo(defaultValue = "NULL")
     val dirtySinceEpochMs: Long? = null,
+    /**
+     * A "(Local copy)" kept after a sync conflict. Never pushed and kept across syncs until it is
+     * resolved in the merge screen (keep server, keep mine, keep both).
+     */
+    @ColumnInfo(defaultValue = "0")
+    val isConflictCopy: Boolean = false,
+    /** Id of the row this conflict copy was split from; null when unknown (copies made before v9). */
+    @ColumnInfo(defaultValue = "NULL")
+    val conflictOfId: String? = null,
+    /** Tags from the server, one per line (see [Note.tags]); empty when there are none. */
+    @ColumnInfo(defaultValue = "")
+    val tags: String = "",
 )
 
 /**
@@ -52,6 +64,8 @@ fun Note.toEntity(
     isDirty: Boolean = false,
     syncBaselineJson: String? = null,
     dirtySinceEpochMs: Long? = null,
+    /** Stored tags to keep when the server response carries none (create / update responses). */
+    fallbackTags: String = "",
 ): NoteEntity {
     val encryptedFlag =
         when {
@@ -72,8 +86,11 @@ fun Note.toEntity(
         instanceId = instanceId,
         syncBaselineJson = syncBaselineJson,
         dirtySinceEpochMs = dirtySinceEpochMs,
+        tags = tags?.joinToString(NOTE_TAGS_SEPARATOR) ?: fallbackTags,
     )
 }
+
+private const val NOTE_TAGS_SEPARATOR = "\n"
 
 /**
  * Convert local NoteEntity to API Note
@@ -87,5 +104,6 @@ fun NoteEntity.toNote(): Note {
         createdAt = createdAt,
         updatedAt = updatedAt,
         encrypted = encrypted,
+        tags = tags.split(NOTE_TAGS_SEPARATOR).filter { it.isNotBlank() }.takeIf { it.isNotEmpty() },
     )
 }

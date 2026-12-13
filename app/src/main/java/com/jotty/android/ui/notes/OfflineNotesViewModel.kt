@@ -18,9 +18,10 @@ import kotlinx.coroutines.flow.map
  * is called when the user navigates away permanently or the process is destroyed —
  * not on every recomposition.
  *
- * A new instance is created per [instanceId] via [Factory] and the `key` parameter of
- * `viewModel()`. Changing instances destroys the old ViewModel (triggering close) and
- * creates a fresh one.
+ * A new instance is created per [instanceId] and API key via [Factory] and the `key` parameter
+ * of `viewModel()`. MainScreen wraps the screen in `AuthScopedViewModels`, and its
+ * `CloseStaleAuthScopesEffect` clears the old ViewModel (triggering close) when the instance or
+ * key changes.
  *
  */
 class OfflineNotesViewModel(

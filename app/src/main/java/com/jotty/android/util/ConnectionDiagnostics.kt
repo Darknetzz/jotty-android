@@ -20,6 +20,9 @@ import kotlin.coroutines.cancellation.CancellationException
 object ConnectionDiagnostics {
     enum class Stage { Reach, Authenticate }
 
+    /** Something the user can do about a failure, offered as a button on the result card. */
+    enum class Action { OpenApiKeySettings }
+
     sealed interface Result {
         data class Success(
             val api: JottyApi,
@@ -35,6 +38,7 @@ object ConnectionDiagnostics {
             /** Optional server-provided or formatted detail shown under the explanation. */
             val detail: String? = null,
             val formatArgs: List<String> = emptyList(),
+            val action: Action? = null,
         ) : Result
     }
 
@@ -150,12 +154,14 @@ object ConnectionDiagnostics {
                     R.string.conn_test_title_bad_key,
                     R.string.conn_test_explain_bad_key,
                     listOf(R.string.conn_hint_key_copy, R.string.conn_hint_key_regenerate),
+                    action = Action.OpenApiKeySettings,
                 )
             code == 403 ->
                 Result.Failure(
                     R.string.conn_test_title_forbidden,
                     R.string.conn_test_explain_forbidden,
                     listOf(R.string.conn_hint_proxy_headers, R.string.conn_hint_key_regenerate),
+                    action = Action.OpenApiKeySettings,
                 )
             code == 404 && stage == Stage.Reach ->
                 Result.Failure(

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.gson.Gson
+import com.jotty.android.data.api.ServerTheme
 import com.google.gson.reflect.TypeToken
 import com.jotty.android.ui.theme.DEFAULT_CUSTOM_ACCENT_HEX
 import com.jotty.android.ui.theme.normalizeThemeAccentHex
@@ -92,6 +93,23 @@ class SettingsRepository(
         context.jottySettingsDataStore.data.map { prefs ->
             prefs[KEY_THEME_CUSTOM_TINTED] ?: false
         }.catch { emit(false) }
+
+    /** The Jotty theme last fetched for [instanceId] (theme colour "server"); null when none is cached. */
+    fun serverTheme(instanceId: String?): Flow<ServerTheme?> =
+        context.jottySettingsDataStore.data.map { prefs ->
+            instanceId
+                ?.let { prefs[serverThemeKey(it)] }
+                ?.let { json -> runCatching { gson.fromJson(json, ServerTheme::class.java) }.getOrNull() }
+        }.catch { emit(null) }
+
+    suspend fun setServerTheme(
+        instanceId: String,
+        theme: ServerTheme?,
+    ) {
+        context.jottySettingsDataStore.edit {
+            if (theme == null) it.remove(serverThemeKey(instanceId)) else it[serverThemeKey(instanceId)] = gson.toJson(theme)
+        }
+    }
 
     /** Start tab: "checklists", "notes", "settings". Default checklists. */
     val startTab: Flow<String?> =
@@ -331,6 +349,7 @@ class SettingsRepository(
                 }
             }
             if (prefs[KEY_DEFAULT_INSTANCE_ID] == id) prefs.remove(KEY_DEFAULT_INSTANCE_ID)
+            prefs.remove(serverThemeKey(id))
         }
         apiKeyStore.removeApiKey(id)
         apiKeyStore.removeCustomHeaders(id)
@@ -718,6 +737,8 @@ class SettingsRepository(
         private val KEY_THEME_COLOR = stringPreferencesKey("theme_color")
         private val KEY_THEME_CUSTOM_ACCENT = stringPreferencesKey("theme_custom_accent")
         private val KEY_THEME_CUSTOM_TINTED = booleanPreferencesKey("theme_custom_tinted")
+
+        private fun serverThemeKey(instanceId: String) = stringPreferencesKey("server_theme_$instanceId")
 
         private fun migrateThemeModeFromLegacy(oldTheme: String?): String? {
             if (oldTheme.isNullOrBlank()) return null

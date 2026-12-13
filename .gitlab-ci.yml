@@ -3,7 +3,8 @@
 # releases with gh.
 #   - every push / MR: unit tests, lint, ktlint (release variant only on main and tags)
 #   - push to dev:     rolling dev-latest pre-release on GitHub with the dev APK; the dev-latest tag
-#                      is moved to the new commit on both GitHub and GitLab
+#                      is moved to the new commit on both GitHub and GitLab. Runs alongside the
+#                      tests, not after them
 #   - tag vX.Y.Z:      stable GitHub release with release-signed APK + CHANGELOG notes
 # Setup (CI variables, job token push, mirror): docs/LOCAL_CI.md#gitlab-cicd
 
@@ -38,6 +39,8 @@ default:
   before_script:
     # Image may not export JAVA_HOME; gradle-env.sh needs it.
     - export JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")}"
+    # compileSdk 37.2: no cirruslabs/android-sdk:37 image yet, so add the platform to the :36 image.
+    - (yes || true) | sdkmanager "platforms;android-37.2" > /dev/null
     # Robolectric downloads android-all jars into ~/.m2 at test time; keep them in the cached project dir.
     - mkdir -p "$CI_PROJECT_DIR/.m2" && ln -sfn "$CI_PROJECT_DIR/.m2" "$HOME/.m2"
   cache:
@@ -81,6 +84,9 @@ test:
 dev-latest:
   extends: .publish
   resource_group: dev-latest
+  # Start with the test job instead of after it: the dev APK is out sooner, at the cost of
+  # publishing a commit whose tests may still fail. Stable releases still wait for the tests.
+  needs: []
   rules:
     - if: $CI_COMMIT_BRANCH == "dev" && $CI_PIPELINE_SOURCE == "push"
   script:

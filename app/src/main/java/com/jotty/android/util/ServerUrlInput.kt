@@ -67,3 +67,12 @@ fun browserUrlFromServerUrl(serverUrl: String): String {
     val parts = parseServerUrl(serverUrl)
     return combineServerUrl(parts.scheme, parts.hostAndPath).trim().trimEnd('/')
 }
+
+/**
+ * Path of the Jotty web page where a user sees and regenerates their API key (Settings → Profile).
+ * The same route from Jotty 1.25 on; `/settings` redirects to it.
+ */
+const val JOTTY_API_KEY_SETTINGS_PATH = "/settings/user-info"
+
+/** Browser URL of the instance's API key page; a sub-path in [serverUrl] is kept. */
+fun apiKeySettingsUrlFromServerUrl(serverUrl: String): String = browserUrlFromServerUrl(serverUrl) + JOTTY_API_KEY_SETTINGS_PATH

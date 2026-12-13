@@ -394,6 +394,56 @@ class MarkdownHtmlTablesTest {
     }
 
     @Test
+    fun `prepareWysiwygHtmlForMarkdown keeps image inside block elements`() {
+        val img = """<img src="/api/attachment/x.png" alt="x">"""
+        val expected = "![x](/api/attachment/x.png)"
+        assertEquals(expected, prepareWysiwygHtmlForMarkdown("<p>$img</p>"))
+        assertEquals(expected, prepareWysiwygHtmlForMarkdown("<div>$img</div>"))
+        assertEquals("- $expected", prepareWysiwygHtmlForMarkdown("<ul><li>$img</li></ul>"))
+        assertEquals("Text\n$expected", prepareWysiwygHtmlForMarkdown("Text<div>$img<br></div>"))
+        assertTrue(prepareWysiwygHtmlForMarkdown("<h2>Title $img</h2>").contains(expected))
+        val table = prepareWysiwygHtmlForMarkdown("<table><tr><th>A</th></tr><tr><td>$img</td></tr></table>")
+        assertTrue(table.contains("| $expected |"))
+    }
+
+    @Test
+    fun `prepareWysiwygHtmlForMarkdown keeps attachment links`() {
+        val link = """<a href="/api/attachment/f.pdf">f.pdf</a>&nbsp;"""
+        val expected = "[f.pdf](/api/attachment/f.pdf)"
+        assertEquals(expected, prepareWysiwygHtmlForMarkdown("<p>$link</p>"))
+        assertEquals("Before $expected", prepareWysiwygHtmlForMarkdown("Before $link"))
+    }
+
+    @Test
+    fun `prepareWysiwygHtmlForMarkdown keeps linked image`() {
+        val html = """<p><a href="https://example.com"><img src="/api/attachment/x.png" alt="x"></a></p>"""
+        assertEquals("[![x](/api/attachment/x.png)](https://example.com)", prepareWysiwygHtmlForMarkdown(html))
+    }
+
+    @Test
+    fun `prepareNoteContentForWysiwyg renders markdown images and links`() {
+        val html = prepareNoteContentForWysiwyg("See ![x](/api/attachment/x.png) and [f.pdf](/api/attachment/f.pdf)")
+        assertTrue(html.contains("""<img src="/api/attachment/x.png" alt="x">"""))
+        assertTrue(html.contains("""<a href="/api/attachment/f.pdf">f.pdf</a>"""))
+    }
+
+    @Test
+    fun `prepareNoteContentForWysiwyg leaves urls alone and escapes attributes`() {
+        val html = prepareNoteContentForWysiwyg("""*a* ![say "hi"](/img/a*b*c.png?x=1&y=2) [**bold**](/f/a*b*c)""")
+        assertTrue(html.contains("<em>a</em>"))
+        assertTrue(html.contains("""<img src="/img/a*b*c.png?x=1&amp;y=2" alt="say &quot;hi&quot;">"""))
+        assertTrue(html.contains("""<a href="/f/a*b*c"><strong>bold</strong></a>"""))
+    }
+
+    @Test
+    fun `image and link survive visual to markdown round trips`() {
+        val markdown = "Intro\n![x](/api/attachment/x.png)\n[f.pdf](/api/attachment/f.pdf)\n[![y](/y.png)](https://example.com)"
+        val once = prepareWysiwygHtmlForMarkdown(prepareNoteContentForWysiwyg(markdown))
+        assertEquals(markdown, once)
+        assertEquals(markdown, prepareWysiwygHtmlForMarkdown(prepareNoteContentForWysiwyg(once)))
+    }
+
+    @Test
     fun `prepareNoteContentForWysiwyg preserves jotty web html table`() {
         val html =
             """

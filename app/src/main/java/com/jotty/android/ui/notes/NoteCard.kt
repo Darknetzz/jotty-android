@@ -30,9 +30,11 @@ import com.jotty.android.data.api.API_CATEGORY_UNCATEGORIZED
 import com.jotty.android.data.api.Note
 import com.jotty.android.data.encryption.NoteEncryption
 import com.jotty.android.ui.common.NoteMetadataRow
+import com.jotty.android.ui.common.NoteTagsLine
 import com.jotty.android.util.ListDateFormat
 import com.jotty.android.util.formatNoteListDate
 import com.jotty.android.util.stripInvisibleFromEdges
+import com.jotty.android.util.tagList
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -192,6 +194,10 @@ private fun NoteCardContent(
                 maxLines = previewMaxLines,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        val tags = remember(note.tags) { note.tagList() }
+        if (tags.isNotEmpty()) {
+            NoteTagsLine(tags = tags, modifier = Modifier.padding(top = 6.dp))
         }
         NoteMetadataRow(
             modifier = Modifier.padding(top = 6.dp),

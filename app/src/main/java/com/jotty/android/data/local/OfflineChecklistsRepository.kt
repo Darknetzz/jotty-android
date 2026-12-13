@@ -15,8 +15,10 @@ import com.jotty.android.data.api.ReorderItemsRequest
 import com.jotty.android.data.api.UpdateChecklistRequest
 import com.jotty.android.data.api.UpdateItemRequest
 import com.jotty.android.util.ApiErrorHelper
+import com.jotty.android.util.buildReplaceItemsOps
 import com.jotty.android.util.AppLog
 import com.jotty.android.util.isServerUnreachable
+import com.jotty.android.util.shouldKeepLocally
 import com.jotty.android.util.sendBulkOp
 import com.jotty.android.util.updateChecklistItemDescription
 import com.jotty.android.util.updateChecklistItemRichFields
@@ -60,7 +62,7 @@ class OfflineChecklistsRepository(
     private val api: JottyApi,
     initialOnlineOverride: Boolean? = null,
     private val useSharedConnectivity: Boolean = true,
-) {
+) : OfflineListSyncSource {
     private val appContext = context.applicationContext
     private val checklistDao = database.checklistDao()
     private val syncBackups = SyncBackupRepository(database, instanceId)
@@ -69,7 +71,19 @@ class OfflineChecklistsRepository(
     /** Local UUID → server id after [syncChecklist] pushes a local-only checklist. */
     private val localToServerIdRemap = ConcurrentHashMap<String, String>()
 
+    /**
+     * Checklists whose replay dropped a local edit the server could no longer take (rename or field
+     * edit of an item deleted on the server). Reset at the start of each sync; a "(Local copy)" keeps
+     * those edits.
+     */
+    private val checklistsWithLostEdits = ConcurrentHashMap.newKeySet<String>()
+
     @Volatile private var lastSyncCompletedAtMs: Long? = null
+
+    /** Bumped by every item mutation, so [revalidateFromServer] can drop a snapshot fetched before one. */
+    private val itemMutationGeneration = AtomicInteger(0)
+
+    @Volatile private var lastRevalidatedAtMs: Long? = null
     /** Shared across UI + [OfflineSyncWorker] repos for this [instanceId]. */
     private val syncMutex = OfflineSyncLocks.forChecklists(instanceId)
     private val runtime =
@@ -84,12 +98,12 @@ class OfflineChecklistsRepository(
         )
 
     val isOnline: StateFlow<Boolean> = runtime.syncStatus.isOnline
-    val isSyncing: StateFlow<Boolean> = runtime.syncStatus.isSyncing
-    val conflictsDetected: StateFlow<Int> = runtime.syncStatus.conflictsDetected
-    val lastSyncAttemptEpochMs: StateFlow<Long?> = runtime.syncStatus.lastSyncAttemptEpochMs
+    override val isSyncing: StateFlow<Boolean> = runtime.syncStatus.isSyncing
+    override val conflictsDetected: StateFlow<Int> = runtime.syncStatus.conflictsDetected
+    override val lastSyncAttemptEpochMs: StateFlow<Long?> = runtime.syncStatus.lastSyncAttemptEpochMs
     val lastSyncSuccessEpochMs: StateFlow<Long?> = runtime.syncStatus.lastSyncSuccessEpochMs
-    val lastSyncDurationText: StateFlow<String?> = runtime.syncStatus.lastSyncDurationText
-    val lastSyncError: StateFlow<String?> = runtime.syncStatus.lastSyncError
+    override val lastSyncDurationText: StateFlow<String?> = runtime.syncStatus.lastSyncDurationText
+    override val lastSyncError: StateFlow<String?> = runtime.syncStatus.lastSyncError
     private val _replayFailuresDetected = MutableStateFlow(0)
     val replayFailuresDetected: StateFlow<Int> = _replayFailuresDetected.asStateFlow()
 
@@ -108,13 +122,93 @@ class OfflineChecklistsRepository(
      * Local conflict copies are kept until users review and delete or merge them.
      */
     fun getConflictCopiesFlow(): Flow<List<Checklist>> =
-        checklistDao.getAllChecklistsFlow(instanceId)
-            .map { entities ->
-                entities
-                    .filter { it.title.endsWith(LOCAL_COPY_SUFFIX) }
-                    .map { it.toChecklist() }
-            }
+        checklistDao.getConflictCopiesFlow(instanceId)
+            .map { entities -> entities.map { it.toChecklist() } }
             .flowOn(Dispatchers.IO)
+
+    /** The conflict copy [copyId] with the checklist it was split from (null when that list is gone). */
+    suspend fun getConflict(copyId: String): ChecklistConflict? =
+        withContext(Dispatchers.IO) {
+            val copy = checklistDao.getById(copyId)?.takeIf { it.isConflictCopy } ?: return@withContext null
+            ChecklistConflict(copy = copy, original = copy.conflictOfId?.let { checklistDao.getById(it) })
+        }
+
+    /** Keep the server version: drops the local copy. */
+    suspend fun resolveConflictKeepServer(copyId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                requireConflictCopy(copyId)
+                checklistDao.delete(copyId)
+                AppLog.d(TAG, "Conflict copy discarded: $copyId")
+            }
+        }
+
+    /**
+     * Keep mine: queues item ops on the original that delete its items and re-add the copy's
+     * ([buildReplaceItemsOps]), takes the copy's title and category, and drops the copy. The ops go
+     * through the normal positional queue, so this works offline and replays in order on sync.
+     */
+    suspend fun resolveConflictKeepMine(copyId: String): Result<Checklist> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val result =
+                    withItemMutation {
+                        val copy = requireConflictCopy(copyId)
+                        val original =
+                            copy.conflictOfId?.let { checklistDao.getById(it) }
+                                ?: throw IllegalStateException(appContext.getString(R.string.conflict_original_missing))
+                        val ops = buildReplaceItemsOps(original.items(), copy.items())
+                        val newItems = ops.fold(original.items()) { items, op -> applyOpToItems(items, op) }
+                        val updated =
+                            original.withFirstDirtyBaseline(
+                                original.copy(
+                                    title = copy.title.withoutLocalCopySuffix(),
+                                    category = copy.category,
+                                    itemsJson = gson.toJson(newItems),
+                                    // Keep every queued op in order after the ones already waiting (#120).
+                                    pendingOpsJson = gson.toJson(original.pendingOps() + ops),
+                                    isDirty = true,
+                                    updatedAt = Instant.now().toString(),
+                                ),
+                            )
+                        database.withTransaction {
+                            checklistDao.update(updated)
+                            checklistDao.delete(copyId)
+                        }
+                        AppLog.d(TAG, "Conflict resolved with local version: $copyId -> ${original.id} (${ops.size} ops)")
+                        updated.toChecklist()
+                    }
+                if (isOnline.value) runtime.coroutineScope.launch { syncChecklists(force = true) }
+                result
+            }
+        }
+
+    /** Keep both: the copy becomes a normal local-only checklist that is created on the server on sync. */
+    suspend fun resolveConflictKeepBoth(copyId: String): Result<Checklist> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val copy = requireConflictCopy(copyId)
+                val promoted =
+                    copy.copy(
+                        isConflictCopy = false,
+                        conflictOfId = null,
+                        isLocalOnly = true,
+                        isDirty = true,
+                        pendingOpsJson = "[]",
+                        updatedAt = Instant.now().toString(),
+                        dirtySinceEpochMs = System.currentTimeMillis(),
+                    )
+                checklistDao.insert(promoted)
+                AppLog.d(TAG, "Conflict copy kept as a separate checklist: $copyId")
+                // Same as createChecklist: no inline push, since the push swaps the local id.
+                if (isOnline.value) runtime.coroutineScope.launch { syncChecklists(force = true) }
+                promoted.toChecklist()
+            }
+        }
+
+    private suspend fun requireConflictCopy(copyId: String): ChecklistEntity =
+        checklistDao.getById(copyId)?.takeIf { it.isConflictCopy }
+            ?: throw IllegalStateException(appContext.getString(R.string.conflict_gone))
 
     fun getDirtyChecklistIdsFlow(): Flow<Set<String>> =
         checklistDao.getDirtyChecklistIdsFlow(instanceId)
@@ -172,7 +266,13 @@ class OfflineChecklistsRepository(
             local?.syncBaselineJson?.let { SyncPayloadCodec.decodeChecklist(it) }
         }
 
-    fun clearConflictNotification() {
+    override fun pendingSyncIdsFlow(): Flow<Set<String>> = getDirtyChecklistIdsFlow()
+
+    override fun conflictCopyCountFlow(): Flow<Int> = getConflictCopiesFlow().map { it.size }
+
+    override suspend fun syncNow(): Result<Unit> = syncChecklists(force = true)
+
+    override fun clearConflictNotification() {
         runtime.syncStatus.setConflictsDetected(0)
     }
 
@@ -396,7 +496,7 @@ class OfflineChecklistsRepository(
         withContext(Dispatchers.IO) {
             runCatching {
                 val entity = checklistDao.getById(id)
-                if (entity != null && entity.isLocalOnly) {
+                if (entity != null && (entity.isLocalOnly || entity.isConflictCopy)) {
                     checklistDao.delete(id)
                     AppLog.d(TAG, "Local-only checklist hard-deleted: $id")
                 } else if (entity != null) {
@@ -425,6 +525,17 @@ class OfflineChecklistsRepository(
                 val existing =
                     checklistDao.getById(id)
                         ?: throw Exception("Checklist not found")
+                if (existing.isConflictCopy) {
+                    // A conflict copy has no server row: edit it in place and never push it.
+                    val edited =
+                        existing.copy(
+                            title = title,
+                            category = category ?: existing.category,
+                            updatedAt = Instant.now().toString(),
+                        )
+                    checklistDao.update(edited)
+                    return@runCatching edited.toChecklist()
+                }
                 val updated =
                     existing.withFirstDirtyBaseline(
                         existing.copy(
@@ -462,6 +573,9 @@ class OfflineChecklistsRepository(
         return entity.isDirty || entity.pendingOps().isNotEmpty()
     }
 
+    /** Conflict copies have no server row: their item edits stay local and are never queued. */
+    private suspend fun isConflictCopy(checklistId: String): Boolean = checklistDao.getById(checklistId)?.isConflictCopy == true
+
     private suspend fun resolveChecklistId(checklistId: String): String {
         if (checklistDao.getById(checklistId) != null) return checklistId
         val remapped = localToServerIdRemap[checklistId] ?: return checklistId
@@ -481,25 +595,28 @@ class OfflineChecklistsRepository(
         op: PendingItemOp,
         remote: suspend () -> Unit,
     ): Checklist {
+        if (isConflictCopy(resolvedId)) {
+            return applyOpLocally(resolvedId, op, queueForReplay = false, trySync = false)
+        }
         if (!isOnline.value || needsLocalItemMutations(resolvedId)) {
             return applyOpLocally(resolvedId, op)
         }
         try {
             remote()
         } catch (e: Exception) {
-            if (!e.isServerUnreachable()) throw e
-            AppLog.d(TAG, "Server unreachable — ${op.type} saved locally: ${e.message}")
-            runtime.reportServerUnreachable()
+            if (!e.shouldKeepLocally()) throw e
+            AppLog.d(TAG, "Server unavailable — ${op.type} saved locally: ${e.message}")
+            if (e.isServerUnreachable()) runtime.reportServerUnreachable()
             return applyOpLocally(resolvedId, op, trySync = false)
         }
         return try {
             refreshFromServer(resolvedId)
         } catch (e: Exception) {
-            if (!e.isServerUnreachable()) throw e
+            if (!e.shouldKeepLocally()) throw e
             // The server already applied this change; mirror it locally without queueing a
             // replay, which would apply it twice (e.g. a duplicated item).
-            AppLog.d(TAG, "Server unreachable after ${op.type} — mirrored locally: ${e.message}")
-            runtime.reportServerUnreachable()
+            AppLog.d(TAG, "Server unavailable after ${op.type} — mirrored locally: ${e.message}")
+            if (e.isServerUnreachable()) runtime.reportServerUnreachable()
             applyOpLocally(resolvedId, op, queueForReplay = false, trySync = false)
         }
     }
@@ -510,9 +627,9 @@ class OfflineChecklistsRepository(
         try {
             syncMutex.withLock { syncDeletedChecklistLocked(id) }
         } catch (e: Exception) {
-            if (!e.isServerUnreachable()) throw e
-            AppLog.d(TAG, "Server unreachable — checklist delete queued: ${e.message}")
-            runtime.reportServerUnreachable()
+            if (!e.shouldKeepLocally()) throw e
+            AppLog.d(TAG, "Server unavailable — checklist delete queued: ${e.message}")
+            if (e.isServerUnreachable()) runtime.reportServerUnreachable()
         }
     }
 
@@ -600,6 +717,9 @@ class OfflineChecklistsRepository(
             runCatching {
                 val resolvedId = resolveChecklistId(checklistId)
                 withItemMutation {
+                    if (isConflictCopy(resolvedId)) {
+                        return@withItemMutation applyOpsLocally(resolvedId, ops, queueForReplay = false, trySync = false)
+                    }
                     if (!isOnline.value || needsLocalItemMutations(resolvedId)) {
                         return@withItemMutation applyOpsLocally(resolvedId, ops)
                     }
@@ -610,21 +730,21 @@ class OfflineChecklistsRepository(
                             sent++
                         }
                     } catch (e: Exception) {
-                        if (!e.isServerUnreachable()) {
+                        if (!e.shouldKeepLocally()) {
                             // Show what the server did apply before reporting the failure.
                             runCatching { refreshFromServer(resolvedId) }
                             throw e
                         }
-                        AppLog.d(TAG, "Server unreachable after $sent/${ops.size} bulk ops — rest saved locally")
-                        runtime.reportServerUnreachable()
+                        AppLog.d(TAG, "Server unavailable after $sent/${ops.size} bulk ops — rest saved locally")
+                        if (e.isServerUnreachable()) runtime.reportServerUnreachable()
                         applyOpsLocally(resolvedId, ops.take(sent), queueForReplay = false, trySync = false)
                         return@withItemMutation applyOpsLocally(resolvedId, ops.drop(sent), trySync = false)
                     }
                     try {
                         refreshFromServer(resolvedId)
                     } catch (e: Exception) {
-                        if (!e.isServerUnreachable()) throw e
-                        runtime.reportServerUnreachable()
+                        if (!e.shouldKeepLocally()) throw e
+                        if (e.isServerUnreachable()) runtime.reportServerUnreachable()
                         applyOpsLocally(resolvedId, ops, queueForReplay = false, trySync = false)
                     }
                 }
@@ -777,6 +897,7 @@ class OfflineChecklistsRepository(
             runtime.syncStatus.setSyncing(true)
             runtime.syncStatus.markSyncStarted()
             _replayFailuresDetected.value = 0
+            checklistsWithLostEdits.clear()
             AppLog.d(TAG, "Starting sync…")
             try {
                 val localBefore = checklistDao.getAllChecklists(instanceId).associateBy { it.id }
@@ -812,6 +933,15 @@ class OfflineChecklistsRepository(
 
                 val stillDirty = checklistDao.getDirty(instanceId)
                 if (stillDirty.isNotEmpty()) {
+                    // The lists that could not be pushed keep their local copy; the others still
+                    // get the server's current state, so one stuck list does not freeze the rest.
+                    try {
+                        applyServerSnapshot(api.getChecklists().checklists)
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        if (e.isServerUnreachable()) runtime.reportServerUnreachable()
+                        AppLog.d(TAG, "Pull for unchanged checklists failed: ${e.message}")
+                    }
                     val msg =
                         appContext.getString(
                             R.string.sync_push_failed_kept_local_checklists,
@@ -825,33 +955,28 @@ class OfflineChecklistsRepository(
 
                 val serverResponse = api.getChecklists()
                 val serverChecklists = serverResponse.checklists
-                val conflictCopies = mutableListOf<ChecklistEntity>()
-
-                for (serverList in serverChecklists) {
-                    val local = localBefore[serverList.id]
-                    if (local != null && local.isDirty && !local.isDeleted) {
-                        if (hasConflict(local, serverList)) {
-                            conflictCopies.add(
-                                local.copy(
-                                    id = UUID.randomUUID().toString(),
-                                    title = "${local.title}$LOCAL_COPY_SUFFIX",
-                                    isDirty = false,
-                                    isDeleted = false,
-                                    pendingOpsJson = "[]",
-                                ),
-                            )
-                            AppLog.d(TAG, "Conflict detected for '${local.title}', local copy created")
-                        }
-                    }
+                val conflictCopies =
+                    conflictCopiesAfterSync(
+                        serverRows = serverChecklists,
+                        serverId = { it.id },
+                        localBefore = localBefore,
+                        hadLocalEdits = { it.isDirty && !it.isDeleted },
+                        hasConflict = { local, server ->
+                            checklistHasConflict(local, server, lostEdits = local.id in checklistsWithLostEdits)
+                        },
+                        toCopy = { it.toConflictCopy() },
+                    )
+                if (conflictCopies.isNotEmpty()) {
+                    AppLog.d(TAG, "Created ${conflictCopies.size} local copies due to conflicts")
                 }
 
                 // Atomic replace: observers see either the old list or the new list, never empty.
                 database.withTransaction {
-                    checklistDao.deleteAll(instanceId)
+                    checklistDao.deleteSynced(instanceId)
                     checklistDao.insertAll(serverChecklists.map { it.toEntity(instanceId) })
                     if (conflictCopies.isNotEmpty()) checklistDao.insertAll(conflictCopies)
                 }
-                runtime.syncStatus.setConflictsDetected(if (conflictCopies.isNotEmpty()) conflictCopies.size else 0)
+                runtime.syncStatus.setConflictsDetected(conflictCopies.size)
                 runtime.syncStatus.markSyncCompleted(success = true)
                 runtime.reportServerReachable()
                 lastSyncCompletedAtMs = System.currentTimeMillis()
@@ -870,20 +995,76 @@ class OfflineChecklistsRepository(
             }
         }
 
-    // ─── Private helpers ─────────────────────────────────────────────────────
+    /**
+     * Quiet check of the cache against the server (opening or returning to a checklist, and the
+     * poll while one is open): fetches the checklists and replaces every cached row that
+     * [isChecklistCacheStale]. Rows with unsent changes and conflict copies are left alone, so this
+     * never loses a local edit; pushing those is the job of [syncChecklists].
+     *
+     * Does nothing while offline, while a sync or an item change is running (they refresh the cache
+     * themselves) or right after the last pull. It does not touch the sync status shown in the UI.
+     *
+     * @return the number of cached checklists that were added, replaced or removed.
+     */
+    suspend fun revalidateFromServer(): Result<Int> =
+        withContext(Dispatchers.IO) {
+            if (!isOnline.value || itemMutationDepth.get() > 0) return@withContext Result.success(0)
+            val now = System.currentTimeMillis()
+            val lastPull = maxOf(lastSyncCompletedAtMs ?: 0L, lastRevalidatedAtMs ?: 0L)
+            if (now - lastPull < SYNC_DEBOUNCE_MS) return@withContext Result.success(0)
+            if (!syncMutex.tryLock()) return@withContext Result.success(0)
+            try {
+                val generation = itemMutationGeneration.get()
+                val serverChecklists = api.getChecklists().checklists
+                // An item change that ran meanwhile has already stored a newer server copy.
+                if (itemMutationDepth.get() > 0 || itemMutationGeneration.get() != generation) {
+                    return@withContext Result.success(0)
+                }
+                val changed = applyServerSnapshot(serverChecklists)
+                lastRevalidatedAtMs = System.currentTimeMillis()
+                if (changed > 0) AppLog.d(TAG, "Revalidation refreshed $changed stale checklist(s)")
+                Result.success(changed)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (e.isServerUnreachable()) runtime.reportServerUnreachable()
+                AppLog.d(TAG, "Revalidation failed: ${e.message}")
+                Result.failure(e)
+            } finally {
+                syncMutex.unlock()
+            }
+        }
 
-    private fun hasConflict(
-        local: ChecklistEntity,
-        server: Checklist,
-    ): Boolean {
-        if (local.pendingOps().isNotEmpty()) return true
-        if (local.title != server.title || local.category != server.category) return true
-        return gson.toJson(local.items()) != gson.toJson(server.items)
-    }
+    /**
+     * Brings the cache in line with [serverChecklists] without touching local work: stale rows are
+     * replaced, new ones added, and clean rows the server no longer has are removed. Rows are read
+     * inside the transaction, so a change saved a moment ago is seen and kept.
+     */
+    private suspend fun applyServerSnapshot(serverChecklists: List<Checklist>): Int =
+        database.withTransaction {
+            val localById = checklistDao.getAllIncludingDeleted(instanceId).associateBy { it.id }
+            val serverIds = serverChecklists.mapTo(HashSet()) { it.id }
+            var changed = 0
+            for (server in serverChecklists) {
+                if (isChecklistCacheStale(localById[server.id], server)) {
+                    checklistDao.insert(server.toEntity(instanceId))
+                    changed++
+                }
+            }
+            for (local in localById.values) {
+                if (local.id !in serverIds && !local.isConflictCopy && !local.hasUnsentChanges()) {
+                    checklistDao.delete(local.id)
+                    changed++
+                }
+            }
+            changed
+        }
+
+    // ─── Private helpers ─────────────────────────────────────────────────────
 
     private suspend fun syncChecklistLocked(entity: ChecklistEntity) {
         // Re-read under the shared lock so concurrent repos do not create twice.
         val current = checklistDao.getById(entity.id) ?: return
+        if (current.isConflictCopy) return
         if (!current.isDirty && !current.isLocalOnly && current.pendingOps().isEmpty()) return
         if (current.isLocalOnly) {
             val localId = current.id
@@ -1024,6 +1205,8 @@ class OfflineChecklistsRepository(
                     AppLog.d(TAG, "Pending op ${op.type} treated as satisfied (${result.exceptionOrNull()?.message})")
                 isStalePendingOpPath(serverItems, op) -> {
                     AppLog.d(TAG, "Dropping stale pending op ${op.type}@${op.path} (path missing on server)")
+                    // A check or delete of a vanished item loses nothing; a rename or field edit does.
+                    if (op.type == "UPDATE") checklistsWithLostEdits.add(entity.id)
                 }
                 else -> {
                     failedOps += 1
@@ -1089,6 +1272,7 @@ class OfflineChecklistsRepository(
 
     private suspend fun <T> withItemMutation(block: suspend () -> T): T {
         itemMutationDepth.incrementAndGet()
+        itemMutationGeneration.incrementAndGet()
         try {
             return block()
         } finally {
@@ -1146,7 +1330,7 @@ class OfflineChecklistsRepository(
 
     companion object {
         private const val TAG = "OfflineChecklistsRepo"
-        const val LOCAL_COPY_SUFFIX = " (Local copy)"
+        const val LOCAL_COPY_SUFFIX = com.jotty.android.data.local.LOCAL_COPY_SUFFIX
         private const val SYNC_DEBOUNCE_MS = 3_000L
     }
 }

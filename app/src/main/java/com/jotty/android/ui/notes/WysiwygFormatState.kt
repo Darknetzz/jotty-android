@@ -1,6 +1,9 @@
 package com.jotty.android.ui.notes
 
 import com.google.gson.Gson
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import com.google.gson.JsonPrimitive
 import com.jotty.android.util.decodeJsonUnicodeEscapes
 
 internal data class WysiwygFormatState(
@@ -24,12 +27,42 @@ internal data class WysiwygFormatState(
 
 private val wysiwygFormatStateGson = Gson()
 
+/**
+ * Reads the keys by name instead of through Gson reflection: R8 renames the fields of
+ * [WysiwygFormatState] in minified builds, and reflection then matches no key (#131).
+ */
 internal fun parseWysiwygFormatStateJson(json: String): WysiwygFormatState {
-    return try {
-        wysiwygFormatStateGson.fromJson(json, WysiwygFormatState::class.java) ?: WysiwygFormatState()
-    } catch (_: Exception) {
-        WysiwygFormatState()
-    }
+    val obj =
+        try {
+            JsonParser.parseString(json) as? JsonObject
+        } catch (_: Exception) {
+            null
+        } ?: return WysiwygFormatState()
+
+    fun primitive(key: String): JsonPrimitive? = obj.get(key) as? JsonPrimitive
+
+    fun bool(key: String): Boolean = primitive(key)?.takeIf { it.isBoolean }?.asBoolean ?: false
+
+    fun int(key: String): Int = primitive(key)?.takeIf { it.isNumber }?.asInt ?: 0
+
+    return WysiwygFormatState(
+        bold = bool("bold"),
+        italic = bool("italic"),
+        underline = bool("underline"),
+        strikeThrough = bool("strikeThrough"),
+        unorderedList = bool("unorderedList"),
+        orderedList = bool("orderedList"),
+        heading = bool("heading"),
+        heading1 = bool("heading1"),
+        heading2 = bool("heading2"),
+        heading3 = bool("heading3"),
+        blockquote = bool("blockquote"),
+        code = bool("code"),
+        link = bool("link"),
+        inTable = bool("inTable"),
+        tableRows = int("tableRows"),
+        tableCols = int("tableCols"),
+    )
 }
 
 /** Unwraps a JSON string returned from [android.webkit.WebView.evaluateJavascript]. */

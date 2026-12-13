@@ -6,6 +6,10 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 ## [dev-latest](https://github.com/Darknetzz/jotty-android/releases/tag/dev-latest)
 
+### Fixed
+
+- **Visual editor: active style highlighted in the toolbar** — The toolbar now fills the buttons for the styles at the cursor (bold, italic, underline, strikethrough, code, headings, lists, quote, link). In installed builds they were always shown as off ([#131](https://github.com/Darknetzz/jotty-android/issues/131)).
+
 ---
 
 ## [1.12.0] - 2026-12-13

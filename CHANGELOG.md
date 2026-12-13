@@ -6,6 +6,10 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 ## [dev-latest](https://github.com/Darknetzz/jotty-android/releases/tag/dev-latest)
 
+---
+
+## [1.12.0] - 2026-12-13
+
 ### Added
 
 - **Upload images and files to notes** — The image button in the note editor can now pick a **Photo or video** from the gallery or any **File** from the device, upload it to the note and insert it: images are shown in the note, other files become a link. The Markdown editor has the button too, and inserting an image by URL still works. Needs Jotty 1.31 or newer on the server; on older servers the app says so and everything else works as before. Uploading needs a connection, and a note created offline has to sync first. In an encrypted note the app asks first, since the file itself is stored on the server without encryption. A file larger than the server allows is refused with a clear message ([#76](https://github.com/Darknetzz/jotty-android/issues/76)).
@@ -45,6 +49,7 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 ### Documentation
 
 - **Docs refresh** — README brought up to date (feature list, downloads, release flow, build requirements, offline behaviour). New [feature reference](docs/FEATURES.md) and a single [local storage & sync](docs/OFFLINE_SYNC.md) guide that replaces the old offline, conflict and UI notes and explains the checklist change queue. Outdated `docs/TODO.md` moved to an issue ([#122](https://github.com/Darknetzz/jotty-android/issues/122), [#123](https://github.com/Darknetzz/jotty-android/issues/123), [#124](https://github.com/Darknetzz/jotty-android/issues/124)).
+
 
 ---
 
@@ -1216,6 +1221,7 @@ Sorry for the encrypted-note regressions in v1.7.1–v1.7.3. This release fixes 
 - Connect to a self-hosted Jotty instance (server URL + API key).
 - Jetpack Compose UI, Retrofit API client, DataStore preferences, Navigation Compose.
 
+[1.12.0]: https://github.com/Darknetzz/jotty-android/releases/tag/v1.12.0
 [1.11.2]: https://github.com/Darknetzz/jotty-android/releases/tag/v1.11.2
 [1.11.1]: https://github.com/Darknetzz/jotty-android/releases/tag/v1.11.1
 [1.11.0]: https://github.com/Darknetzz/jotty-android/releases/tag/v1.11.0

@@ -170,10 +170,11 @@ fun ApiKeyRejectedBanner(
                 )
             }
         }
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.End,
         ) {
+            OpenJottyApiKeySettingsButton(color = MaterialTheme.colorScheme.onErrorContainer)
             TextButton(onClick = onRetry) {
                 Text(stringResource(R.string.retry), color = MaterialTheme.colorScheme.onErrorContainer)
             }

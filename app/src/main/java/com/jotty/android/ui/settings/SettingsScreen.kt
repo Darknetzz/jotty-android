@@ -49,6 +49,7 @@ import com.jotty.android.data.updates.UpdateChecker
 import com.jotty.android.data.updates.parseUpdateChannel
 import com.jotty.android.data.local.NetworkConnectivityMonitor
 import com.jotty.android.ui.common.ChangelogDialog
+import com.jotty.android.ui.common.OpenJottyApiKeySettingsButton
 import com.jotty.android.ui.common.UpdateStatusAlert
 import com.jotty.android.ui.common.UpdateStatusAlertVariant
 import com.jotty.android.ui.common.mainScreenTabContentPadding
@@ -180,6 +181,7 @@ fun SettingsScreen(
                                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                                             },
                                     )
+                                    if (apiKeyRejected) OpenJottyApiKeySettingsButton()
                                 }
                             },
                             leadingContent = { Icon(Icons.Default.Link, contentDescription = stringResource(R.string.cd_link)) },

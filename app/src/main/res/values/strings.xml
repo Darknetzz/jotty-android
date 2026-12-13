@@ -359,6 +359,7 @@
     <string name="setup_step_optional">Step 2: Optional details</string>
     <string name="setup_show_advanced">Show optional details</string>
     <string name="setup_hide_advanced">Hide optional details</string>
+    <string name="open_jotty_api_key_settings">Open API key settings in Jotty</string>
     <string name="open_jotty_browser_failed">Couldn\'t open Jotty in your browser.</string>
     <string name="show">Show</string>
     <string name="hide">Hide</string>
@@ -422,7 +423,7 @@
     <string name="conn_hint_url_format">Enter a full address like https://jotty.example.com.</string>
     <string name="conn_hint_export_logs">If this keeps happening, export debug logs from Settings → Troubleshooting.</string>
     <string name="conn_hint_key_copy">Check that the whole key was pasted, with no extra spaces.</string>
-    <string name="conn_hint_key_regenerate">The key may have been revoked; create a new one in Jotty under Profile → API Keys.</string>
+    <string name="conn_hint_key_regenerate">The key may have been revoked; create a new one in Jotty under Settings → Profile.</string>
     <string name="conn_hint_proxy_headers">If an access gateway protects Jotty, add its auth headers under Advanced → Custom headers.</string>
     <string name="conn_hint_wait">Wait a moment and try again.</string>
     <string name="conn_hint_proxy_upstream">Check that your reverse proxy points to the right Jotty host and port.</string>

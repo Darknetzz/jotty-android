@@ -4,6 +4,7 @@ import com.google.gson.JsonSyntaxException
 import com.jotty.android.R
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import retrofit2.HttpException
 import retrofit2.Response
@@ -46,5 +47,15 @@ class ConnectionDiagnosticsTest {
         assertEquals(R.string.conn_test_title_gateway, title(http(502)))
         assertEquals(R.string.conn_test_title_server_error, title(http(500), auth))
         assertEquals(R.string.conn_test_title_unexpected_status, title(http(404), auth))
+    }
+
+    @Test
+    fun keyFailuresOfferApiKeySettings() {
+        val auth = ConnectionDiagnostics.Stage.Authenticate
+        val open = ConnectionDiagnostics.Action.OpenApiKeySettings
+        assertEquals(open, ConnectionDiagnostics.diagnose(http(401), auth).action)
+        assertEquals(open, ConnectionDiagnostics.diagnose(http(403), auth).action)
+        assertNull(ConnectionDiagnostics.diagnose(http(500), auth).action)
+        assertNull(ConnectionDiagnostics.diagnose(SocketTimeoutException(), auth).action)
     }
 }

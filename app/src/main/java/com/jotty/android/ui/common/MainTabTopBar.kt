@@ -275,6 +275,9 @@ fun OfflineSyncStatusIndicator(
                 text = {
                     Column {
                         Text(syncDialogBody)
+                        if (apiKeyRejected) {
+                            OpenJottyApiKeySettingsButton(onOpened = { showDetailsDialog = false })
+                        }
                         if (pendingSyncCount > 0) {
                             Text(
                                 text = stringResource(R.string.pending_sync_count_summary, pendingSyncCount),

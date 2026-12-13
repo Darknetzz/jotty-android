@@ -43,7 +43,7 @@ import com.jotty.android.ui.common.mainScreenTabContentPadding
 import com.jotty.android.util.ApiErrorHelper
 import com.jotty.android.util.ConnectionDiagnostics
 import com.jotty.android.util.CustomHttpHeaders
-import com.jotty.android.util.browserUrlFromServerUrl
+import com.jotty.android.util.apiKeySettingsUrlFromServerUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -342,6 +342,16 @@ private fun InstanceForm(
         return headers
     }
 
+    fun openApiKeySettings() {
+        val url = serverUrl.trim()
+        if (url.isBlank()) {
+            error = fillUrlAndKeyMsg
+        } else {
+            runCatching { uriHandler.openUri(apiKeySettingsUrlFromServerUrl(url)) }
+                .onFailure { error = openBrowserFailedMsg }
+        }
+    }
+
     val instanceColors: List<Long?> =
         listOf(
             null,
@@ -402,15 +412,7 @@ private fun InstanceForm(
             modifier = Modifier.padding(top = 8.dp),
         )
         TextButton(
-            onClick = {
-                val url = serverUrl.trim()
-                if (url.isBlank()) {
-                    error = fillUrlAndKeyMsg
-                } else {
-                    runCatching { uriHandler.openUri(browserUrlFromServerUrl(url)) }
-                        .onFailure { error = openBrowserFailedMsg }
-                }
-            },
+            onClick = { openApiKeySettings() },
             enabled = !loading,
             contentPadding = PaddingValues(horizontal = 0.dp),
         ) {
@@ -612,7 +614,7 @@ private fun InstanceForm(
             Spacer(modifier = Modifier.width(8.dp))
             Text(stringResource(R.string.conn_test_button))
         }
-        ConnectionTestResultCard(state = testState)
+        ConnectionTestResultCard(state = testState, onOpenApiKeySettings = { openApiKeySettings() })
 
         Spacer(modifier = Modifier.height(24.dp))
 

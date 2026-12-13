@@ -1,5 +1,6 @@
 package com.jotty.android.ui.main
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -13,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,6 +47,7 @@ import com.jotty.android.ui.common.navExitTransition
 import com.jotty.android.ui.common.navPopEnterTransition
 import com.jotty.android.ui.common.navPopExitTransition
 import com.jotty.android.ui.common.LocalMainTabTopBarController
+import com.jotty.android.ui.common.LocalOpenJottyApiKeySettings
 import com.jotty.android.ui.common.MainTabTopBarActions
 import com.jotty.android.ui.common.ProvideMainTabTopBarController
 import com.jotty.android.ui.notes.OfflineNotesScreen
@@ -57,6 +60,7 @@ import com.jotty.android.ui.sync.ConflictMergeScreen
 import com.jotty.android.ui.sync.PendingSyncDetailScreen
 import com.jotty.android.ui.sync.PendingSyncScreen
 import com.jotty.android.ui.theme.THEME_COLOR_SERVER
+import com.jotty.android.util.apiKeySettingsUrlFromServerUrl
 import com.jotty.android.util.createNoteImageLoader
 import com.jotty.android.util.refreshServerTheme
 import kotlinx.coroutines.flow.first
@@ -252,7 +256,19 @@ fun MainScreen(
         }
     }
 
-    ProvideMainTabTopBarController {
+    val openBrowserFailedMsg = stringResource(R.string.open_jotty_browser_failed)
+    val uriHandler = LocalUriHandler.current
+    val openApiKeySettings: (() -> Unit)? =
+        remember(serverUrl, uriHandler, context, openBrowserFailedMsg) {
+            serverUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                {
+                    runCatching { uriHandler.openUri(apiKeySettingsUrlFromServerUrl(url)) }
+                        .onFailure { Toast.makeText(context, openBrowserFailedMsg, Toast.LENGTH_SHORT).show() }
+                    Unit
+                }
+            }
+        }
+    ProvideMainScreenLocals(openApiKeySettings) {
         val topBarController = LocalMainTabTopBarController.current
         val tabTopBarState = topBarController.state
         val suppressMainTopBar = topBarController.suppressMainTopBar
@@ -567,6 +583,17 @@ fun MainScreen(
  * Header control showing the current instance's accent dot; tapping opens a menu to switch between
  * configured instances or jump to "Manage instances". Hidden when only one instance is configured.
  */
+/** The top bar controller plus the "open API key settings" action for the rejected-key states. */
+@Composable
+private fun ProvideMainScreenLocals(
+    openApiKeySettings: (() -> Unit)?,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalOpenJottyApiKeySettings provides openApiKeySettings) {
+        ProvideMainTabTopBarController(content)
+    }
+}
+
 @Composable
 private fun InstanceSwitcher(
     instances: List<JottyInstance>,

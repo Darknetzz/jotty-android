@@ -52,4 +52,11 @@ class ServerUrlInputTest {
     fun browserUrlFromServerUrl_trimsTrailingSlash() {
         assertEquals("https://jotty.example.com", browserUrlFromServerUrl("https://jotty.example.com/"))
     }
+
+    @Test
+    fun apiKeySettingsUrlFromServerUrl_appendsSettingsPath() {
+        assertEquals("https://jotty.example.com/settings/user-info", apiKeySettingsUrlFromServerUrl("https://jotty.example.com/"))
+        assertEquals("http://lan:1122/jotty/settings/user-info", apiKeySettingsUrlFromServerUrl("http://lan:1122/jotty/"))
+        assertEquals("https://jotty.example.com/settings/user-info", apiKeySettingsUrlFromServerUrl("jotty.example.com"))
+    }
 }

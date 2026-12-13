@@ -71,7 +71,8 @@ Paths are relative to `app/src/main/java/com/jotty/android/`.
 - **Custom headers** (for example reverse-proxy auth) are encrypted with the instance when the Keystore is available, sent on every API request and on same-host note images (including the WYSIWYG editor), and redacted from debug HTTP logs (`util/CustomHttpHeaders.kt`).
 - **Default instance** (`defaultInstanceId`) is opened when the app starts without a current instance; set it with the star in Setup or Settings.
 - Settings → **Manage instances** adds, edits and deletes instances without disconnecting. **Disconnect** clears only the current instance.
-- **Test connection** (and Save) runs `ConnectionDiagnostics`: `api/health`, then an authenticated `api/summary`. `ConnectionTestResultCard` shows user, version and latency, or a titled failure with likely causes.
+- **Test connection** (and Save) runs `ConnectionDiagnostics`: `api/health`, then an authenticated `api/summary`. `ConnectionTestResultCard` shows user, version and latency, or a titled failure with likely causes. A 401 or 403 failure carries `ConnectionDiagnostics.Action.OpenApiKeySettings`, shown as an **Open API key settings in Jotty** button.
+- **Jotty's API key page** is `/settings/user-info` on the instance (Settings → Profile in the web app, the same route since 1.25). The route is in one place, `apiKeySettingsUrlFromServerUrl()` in `util/ServerUrlInput.kt`; the setup button, the failed connection test and the rejected-key states all open it in the browser. The browser has its own Jotty session and does not send the instance's custom headers.
 - Servers older than Jotty 1.25.0 are refused at setup (`util/JottyServerVersion.kt`); a missing or unparsable version is allowed.
 
 ## Settings

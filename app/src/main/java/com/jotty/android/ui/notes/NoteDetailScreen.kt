@@ -134,6 +134,10 @@ internal fun NoteDetailScreen(
     markdownEditorMonospace: Boolean = false,
     api: JottyApi? = null,
     isOnline: Boolean = true,
+    /** False while the note only exists on this device, so there is nothing to attach files to. */
+    canUploadAttachments: Boolean = true,
+    /** Server id of the note when it differs from [note]'s id (a note created offline). */
+    attachmentNoteId: String? = null,
     onClone: (() -> Unit)? = null,
     /** Local notes for unique-title wikilink resolution when relations API is unavailable. */
     localNotesForLinks: List<Note> = emptyList(),
@@ -204,6 +208,22 @@ internal fun NoteDetailScreen(
             detailVm.setContent(value)
         }
     }
+
+    val attachmentTarget =
+        remember(api, note.id, attachmentNoteId, serverCapabilitiesKey, isOnline, canUploadAttachments, isEncrypted) {
+            NoteAttachmentTarget(
+                api = api,
+                noteId = attachmentNoteId ?: note.id,
+                capabilitiesKey = serverCapabilitiesKey,
+                disabledReason =
+                    when {
+                        !canUploadAttachments -> R.string.attachment_sync_note_first
+                        api == null || !isOnline -> R.string.attachment_needs_connection
+                        else -> null
+                    },
+                isEncrypted = isEncrypted,
+            )
+        }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -985,6 +1005,7 @@ internal fun NoteDetailScreen(
                                     customHeaders = customHeaders,
                                     serverCapabilitiesKey = serverCapabilitiesKey,
                                     compactTableToolbar = compactTableToolbar,
+                                    attachmentTarget = attachmentTarget,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             NoteEditMode.Markdown ->
@@ -997,6 +1018,7 @@ internal fun NoteDetailScreen(
                                     onCategoryChange = { detailVm.setCategory(it) },
                                     categorySuggestions = categorySuggestions,
                                     monospaceFont = markdownEditorMonospace,
+                                    attachmentTarget = attachmentTarget,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                         }

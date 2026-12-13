@@ -149,6 +149,20 @@ fun toggleWrapSelection(
     return wrapSelection(value, marker)
 }
 
+/** Replaces the selection with [snippet] and puts the cursor after it. */
+fun insertAtCursor(
+    value: TextFieldValue,
+    snippet: String,
+): TextFieldValue {
+    val text = value.text
+    val start = value.selection.min.coerceIn(0, text.length)
+    val end = value.selection.max.coerceIn(start, text.length)
+    return value.copy(
+        text = text.substring(0, start) + snippet + text.substring(end),
+        selection = TextRange(start + snippet.length),
+    )
+}
+
 /** Inserts a Markdown link template, selecting the placeholder text so it can be overwritten. */
 fun insertLink(value: TextFieldValue): TextFieldValue {
     val sel = value.selection

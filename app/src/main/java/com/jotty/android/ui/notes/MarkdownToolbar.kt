@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Title
 import androidx.compose.material3.Icon
@@ -28,6 +29,8 @@ fun MarkdownToolbar(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
     modifier: Modifier = Modifier,
+    /** Opens the insert image / attach file dialog; the button is hidden when null. */
+    onInsertAttachment: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -58,6 +61,11 @@ fun MarkdownToolbar(
         }
         IconButton(onClick = { onValueChange(toggleLink(value)) }) {
             Icon(Icons.Default.Link, contentDescription = stringResource(R.string.md_link))
+        }
+        if (onInsertAttachment != null) {
+            IconButton(onClick = onInsertAttachment) {
+                Icon(Icons.Default.Image, contentDescription = stringResource(R.string.md_image))
+            }
         }
     }
 }

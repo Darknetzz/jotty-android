@@ -554,6 +554,21 @@
     <string name="wysiwyg_insert_link_hint">URL</string>
     <string name="wysiwyg_insert_image_title">Insert image</string>
     <string name="wysiwyg_insert_image_hint">Image URL</string>
+    <!-- Attach files to notes (Jotty 1.31+) -->
+    <string name="attachment_dialog_title">Insert image or file</string>
+    <string name="attachment_pick_media">Photo or video</string>
+    <string name="attachment_pick_file">File</string>
+    <string name="attachment_uploading">Uploading…</string>
+    <string name="attachment_needs_newer_server">Uploading from this device needs Jotty 1.31 or newer on the server.</string>
+    <string name="attachment_needs_connection">Uploading needs a connection to the server.</string>
+    <string name="attachment_sync_note_first">This note is only on this device. Sync it before attaching files.</string>
+    <string name="attachment_error_too_large">The file is larger than the server allows.</string>
+    <string name="attachment_error_forbidden">You are not allowed to add files to this note.</string>
+    <string name="attachment_error_unreachable">Could not reach the server. The file was not uploaded.</string>
+    <string name="attachment_error_failed">Upload failed: %1$s</string>
+    <string name="attachment_encrypted_title">Attach to an encrypted note?</string>
+    <string name="attachment_encrypted_message">The note stays encrypted, but the file itself is stored on the server without encryption. Anyone who can open the note in Jotty can open the file.</string>
+    <string name="attachment_encrypted_confirm">Attach anyway</string>
     <string name="wysiwyg_insert">Insert</string>
     <string name="encrypted_note_visual_editor_warning">Encrypted note — visual editing is risky. Tables and HTML can be mangled when saving. Use Markdown source, or save from view mode (tap Save without Edit) to re-encrypt without opening the visual editor.</string>
     <string name="encrypted_note_visual_editor_confirm_title">Use visual editor on this encrypted note?</string>

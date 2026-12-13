@@ -88,7 +88,43 @@ internal fun buildWysiwygEditorDocument(
           function insertLinkWithUrl(url) {
             if (url) { cmd('createLink', url); }
           }
+          // The file picker takes focus away from the page, so remember where the cursor was.
+          var savedInsertRange = null;
+          function saveInsertRange() {
+            var sel = window.getSelection();
+            savedInsertRange = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
+          }
+          function restoreInsertRange() {
+            var editor = document.getElementById('editor');
+            editor.focus();
+            var sel = window.getSelection();
+            var range = savedInsertRange;
+            savedInsertRange = null;
+            if (!range || !editor.contains(range.commonAncestorContainer)) {
+              if (sel.rangeCount > 0 && editor.contains(sel.anchorNode)) return;
+              range = document.createRange();
+              range.selectNodeContents(editor);
+              range.collapse(false);
+            }
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+          function escapeHtmlText(text) {
+            return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+          }
+          function insertAttachment(url, name, isImage) {
+            if (!url) return;
+            restoreInsertRange();
+            var safeUrl = escapeHtmlText(url);
+            var safeName = escapeHtmlText(name || url);
+            if (isImage) {
+              cmd('insertHTML', '<img src="' + safeUrl + '" alt="' + safeName + '">');
+            } else {
+              cmd('insertHTML', '<a href="' + safeUrl + '">' + safeName + '</a>&nbsp;');
+            }
+          }
           function insertImage() {
+            saveInsertRange();
             if (window.AndroidBridge && AndroidBridge.onInsertImageRequested) {
               AndroidBridge.onInsertImageRequested();
             }

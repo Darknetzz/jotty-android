@@ -6,6 +6,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.jotty.android.util.createNoteImageAuthClient
+import com.jotty.android.util.wysiwygMediaRequestUrl
 import okhttp3.Request
 
 /**
@@ -14,7 +15,7 @@ import okhttp3.Request
  * behavior for note view mode.
  */
 internal class WysiwygAuthWebViewClient(
-    baseUrl: String?,
+    private val baseUrl: String?,
     apiKey: String?,
     capabilitiesKey: String?,
     customHeaders: Map<String, String> = emptyMap(),
@@ -43,11 +44,12 @@ internal class WysiwygAuthWebViewClient(
         request: WebResourceRequest,
     ): WebResourceResponse? {
         val client = authClient ?: return super.shouldInterceptRequest(view, request)
-        if (!request.isForMainFrame && request.url.scheme?.startsWith("http") == true) {
+        val mediaUrl = if (request.isForMainFrame) null else wysiwygMediaRequestUrl(request.url.toString(), baseUrl)
+        if (mediaUrl != null) {
             return runCatching {
                 val response =
                     client.newCall(
-                        Request.Builder().url(request.url.toString()).build(),
+                        Request.Builder().url(mediaUrl).build(),
                     ).execute()
                 if (!response.isSuccessful) return super.shouldInterceptRequest(view, request)
                 val body = response.body ?: return super.shouldInterceptRequest(view, request)

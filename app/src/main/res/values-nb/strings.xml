@@ -553,6 +553,21 @@
     <string name="wysiwyg_insert_link_hint">URL</string>
     <string name="wysiwyg_insert_image_title">Sett inn bilde</string>
     <string name="wysiwyg_insert_image_hint">Bilde-URL</string>
+    <!-- Attach files to notes (Jotty 1.31+) -->
+    <string name="attachment_dialog_title">Sett inn bilde eller fil</string>
+    <string name="attachment_pick_media">Bilde eller video</string>
+    <string name="attachment_pick_file">Fil</string>
+    <string name="attachment_uploading">Laster opp…</string>
+    <string name="attachment_needs_newer_server">Opplasting fra denne enheten krever Jotty 1.31 eller nyere på serveren.</string>
+    <string name="attachment_needs_connection">Opplasting krever forbindelse til serveren.</string>
+    <string name="attachment_sync_note_first">Dette notatet finnes bare på denne enheten. Synkroniser det før du legger ved filer.</string>
+    <string name="attachment_error_too_large">Filen er større enn serveren tillater.</string>
+    <string name="attachment_error_forbidden">Du har ikke lov til å legge til filer i dette notatet.</string>
+    <string name="attachment_error_unreachable">Fikk ikke kontakt med serveren. Filen ble ikke lastet opp.</string>
+    <string name="attachment_error_failed">Opplastingen mislyktes: %1$s</string>
+    <string name="attachment_encrypted_title">Legge ved i et kryptert notat?</string>
+    <string name="attachment_encrypted_message">Notatet forblir kryptert, men selve filen lagres på serveren uten kryptering. Alle som kan åpne notatet i Jotty, kan åpne filen.</string>
+    <string name="attachment_encrypted_confirm">Legg ved likevel</string>
     <string name="wysiwyg_insert">Sett inn</string>
     <string name="encrypted_note_visual_editor_warning">Kryptert notat — visuell redigering er risikabelt. Tabeller og HTML kan bli ødelagt ved lagring. Bruk Markdown-kilde, eller lagre fra visningsmodus (trykk Lagre uten Rediger) for å kryptere på nytt uten å åpne den visuelle redigeringen.</string>
     <string name="encrypted_note_visual_editor_confirm_title">Bruke visuell redigering på dette krypterte notatet?</string>

@@ -17,7 +17,7 @@ An unofficial Android client for [Jotty](https://jotty.page/) — the self-hoste
 ## Features
 
 - **Checklists** — Task lists with progress, inline edit, reorder (buttons or optional drag), and bulk **Check all / Uncheck all / Clear all** per section. **Project / Kanban** boards support column status management, task moves and item fields.
-- **Notes** — Markdown notes with search, category and tag filters, GFM tables and server-hosted images. Markdown editor with toolbar and list continuation, or an optional rich (WYSIWYG) editor. Drafts are autosaved; new notes from server templates.
+- **Notes** — Markdown notes with search, category and tag filters, GFM tables and server-hosted images. Upload photos and files from the device into a note (Jotty 1.31+). Markdown editor with toolbar and list continuation, or an optional rich (WYSIWYG) editor. Drafts are autosaved; new notes from server templates.
 - **Organise and share** — Change category, archive, clone, sort items, and share via Jotty's share links (Jotty 1.29+) or as text.
 - **Offline** — Notes and checklists work without a connection, including when your server is only reachable at home. Changes sync on reconnect; a pending-sync manager shows what is waiting and lets you resolve it.
 - **Multi-instance** — Save several Jotty servers, set a default, assign an accent colour, and add custom HTTP headers (e.g. for reverse-proxy auth).

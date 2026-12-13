@@ -283,6 +283,23 @@ val DEFAULT_TASK_STATUSES: List<TaskStatus> =
         TaskStatus(id = "completed", label = "Completed", order = 2, color = KANBAN_STATUS_COLORS_BY_ID["completed"]),
     )
 
+// ─── Attachments (Jotty 1.31+) ──────────────────────────────────────────────
+
+/** A file stored next to a note or checklist, as returned by `POST api/attachment/{itemUuid}`. */
+data class AttachmentFile(
+    /** Name the server stored the file under (made safe, numbered when the name was taken). */
+    val fileName: String? = null,
+    val name: String? = null,
+    /** Root-relative path to the file, e.g. `/api/attachment/{itemUuid}/cat.png`. */
+    val url: String? = null,
+    /** `image`, `video` or `file`. */
+    val type: String? = null,
+    val mimeType: String? = null,
+    val size: Long? = null,
+    val uploadedAt: String? = null,
+    val itemUuid: String? = null,
+)
+
 // ─── Search ─────────────────────────────────────────────────────────────────
 
 data class SearchResponse(

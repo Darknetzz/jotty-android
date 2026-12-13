@@ -363,6 +363,17 @@ class OfflineNotesRepository(
             noteDao.getNoteById(resolveNoteId(noteId))?.toNote()
         }
 
+    /**
+     * Server id to attach files to, or null while the note only exists on this device (created
+     * offline and not synced yet, or a conflict copy, which is never sent to the server).
+     */
+    suspend fun attachmentTargetId(noteId: String): String? =
+        withContext(Dispatchers.IO) {
+            noteDao.getNoteById(resolveNoteId(noteId))
+                ?.takeIf { !it.isLocalOnly && !it.isConflictCopy }
+                ?.id
+        }
+
     /** Server id for a note that was created offline and has since synced, if known. */
     fun remappedNoteId(localId: String): String? = localToServerIdRemap[localId]
 

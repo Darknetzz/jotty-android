@@ -321,6 +321,16 @@ class JottyCloneHelperTest {
             username: String,
         ): ItemSharesResponse = unsupported()
 
+        override suspend fun uploadAttachment(
+            itemUuid: String,
+            file: okhttp3.MultipartBody.Part,
+        ): com.jotty.android.data.api.ApiResponse<com.jotty.android.data.api.AttachmentFile> = error("not used")
+
+        override suspend fun deleteAttachment(
+            itemUuid: String,
+            name: String,
+        ): com.jotty.android.data.api.SuccessResponse = com.jotty.android.data.api.SuccessResponse(true)
+
         override suspend fun getRelations(itemId: String): RelationsResponse = unsupported()
 
         private fun <T> unsupported(): T = throw UnsupportedOperationException()

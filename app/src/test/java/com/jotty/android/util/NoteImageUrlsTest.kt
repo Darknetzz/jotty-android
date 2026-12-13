@@ -133,4 +133,23 @@ class NoteImageUrlsTest {
         assertFalse(noteContainsJottyMediaUrls("![x](https://cdn.example.com/p.png)"))
         assertFalse(noteContainsJottyMediaUrls("plain text"))
     }
+
+    @Test
+    fun wysiwygMediaRequestUrl_resolvesRelativeJottyMediaFromTheLocalPage() {
+        assertEquals(
+            "https://jotty.example.com/api/attachment/n/cat%20one.png",
+            wysiwygMediaRequestUrl("file:///api/attachment/n/cat%20one.png", "https://jotty.example.com"),
+        )
+    }
+
+    @Test
+    fun wysiwygMediaRequestUrl_keepsHttpAndIgnoresOtherFiles() {
+        assertEquals(
+            "https://example.com/a.png",
+            wysiwygMediaRequestUrl("https://example.com/a.png", "https://jotty.example.com"),
+        )
+        assertEquals(null, wysiwygMediaRequestUrl("file:///android_asset/editor.css", "https://jotty.example.com"))
+        assertEquals(null, wysiwygMediaRequestUrl("file:///api/attachment/n/a.png", null))
+        assertEquals(null, wysiwygMediaRequestUrl("data:image/png;base64,AAAA", "https://jotty.example.com"))
+    }
 }

@@ -271,6 +271,16 @@ private class MinimalChecklistApi : JottyApi {
     ): com.jotty.android.data.api.ItemSharesResponse =
         com.jotty.android.data.api.ItemSharesResponse(success = false)
 
+    override suspend fun uploadAttachment(
+        itemUuid: String,
+        file: okhttp3.MultipartBody.Part,
+    ): com.jotty.android.data.api.ApiResponse<com.jotty.android.data.api.AttachmentFile> = error("not used")
+
+    override suspend fun deleteAttachment(
+        itemUuid: String,
+        name: String,
+    ): com.jotty.android.data.api.SuccessResponse = com.jotty.android.data.api.SuccessResponse(true)
+
     override suspend fun getRelations(itemId: String): com.jotty.android.data.api.RelationsResponse =
         com.jotty.android.data.api.RelationsResponse()
 }

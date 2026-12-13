@@ -63,7 +63,17 @@ Paths are relative to `app/src/main/java/com/jotty/android/`.
 - Markdown images `![alt](url)` render through compose-markdown with Coil.
 - Jotty 1.29+ serves attachments at `/api/attachment/{noteUuid}/{name}`, which works with the API key. Older `/api/image|file|video/{user}/{file}` paths still appear in unmigrated or encrypted notes and need a browser session. `NoteImageUrls.isJottyMediaPath` recognises both for host rewriting.
 - Images on the same host as the Jotty server are requested with `x-api-key` and the instance's custom headers: `util/NoteImageLoader.kt`, `createNoteImageLoader(context, baseUrl, apiKey, customHeaders)`; loaders are cached per base URL, key and headers. `MainScreen.kt` creates the loader and passes it to `NotesScreen`.
-- Inserting an image from the gallery is not possible: the Jotty API has no upload endpoint yet ([#76](https://github.com/Darknetzz/jotty-android/issues/76), upstream fccview/jotty#674). The editor's image button inserts a URL.
+- The visual editor page is a local file, so a relative `/api/attachment/...` image arrives as `file:///api/attachment/...`; `WysiwygAuthWebViewClient` maps it to the instance (`wysiwygMediaRequestUrl`) and fetches it with the API key.
+
+### Attachments (upload)
+
+- The editor's image button (visual and Markdown) opens `ui/notes/NoteAttachmentDialog.kt`: **Photo or video** (Android photo picker), **File** (system file picker), or an image URL. No storage permission is needed.
+- A picked file is streamed to `POST /api/attachment/{noteId}` (multipart field `file`, Jotty 1.31+) by `util/NoteAttachmentUpload.kt` (`NoteAttachmentUploader`). The server only stores the file; the app then inserts the returned root-relative `url` into the note: `![name](url)` for images, `[name](url)` for everything else. The note still has to be saved.
+- **Older servers (1.25 to 1.30):** the upload answers 404/405. The app then reads `GET api/health`; a version below 1.31 shows "needs Jotty 1.31 or newer" and is remembered per instance for the session. An unknown version or a 404 on 1.31+ is shown as a normal error (the note may be gone).
+- **Online only:** nothing is queued. The buttons are disabled with a reason when the server is unreachable or the key is rejected, and for a note that only exists on the device (`OfflineNotesRepository.attachmentTargetId` is null for local-only notes and conflict copies).
+- **Encrypted notes:** the file is stored unencrypted on the server, so the app asks for confirmation once per dialog before opening the picker.
+- Errors: 413 (over the server's maximum file size), 403 (not allowed to edit), no answer from the server, anything else via `ApiErrorHelper`. The file is uploaded as it is, without resizing.
+- A file uploaded and then not saved into the note stays on the server; `DELETE /api/attachment/{noteId}/{name}` is in `JottyApi` but has no UI yet.
 
 ## Instances and setup
 

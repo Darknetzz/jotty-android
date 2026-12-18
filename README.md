@@ -169,7 +169,7 @@ GitLab is the source of truth and GitHub is a push mirror. Setup, CI variables, 
 ### Requirements
 
 - JDK 17+ and Android SDK 37.2 (min SDK 26, Android 8.0), or a current Android Studio
-- Jotty server **1.25.0** or newer (older servers are refused when connecting)
+- Jotty server **1.25.0** or newer (older servers are refused when connecting). **1.32.0 or newer is recommended**: it is a security release and the newest version the app is checked against
 
 The Gradle wrapper is checked in, so no separate Gradle install is needed.
 

@@ -6,6 +6,10 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 ## [dev-latest](https://github.com/Darknetzz/jotty-android/releases/tag/dev-latest)
 
+### Changed
+
+- **Checked against Jotty 1.32** — The app has been checked against Jotty 1.32.0, a security release, which is now the recommended server version. **Settings → About** no longer shows the "newer than this app has been checked against" note for 1.32 servers.
+
 ### Fixed
 
 - **Visual editor: active style highlighted in the toolbar** — The toolbar now fills the buttons for the styles at the cursor (bold, italic, underline, strikethrough, code, headings, lists, quote, link). In installed builds they were always shown as off ([#131](https://github.com/Darknetzz/jotty-android/issues/131)).

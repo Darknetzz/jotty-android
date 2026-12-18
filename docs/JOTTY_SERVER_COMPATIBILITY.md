@@ -6,6 +6,8 @@ This document describes how **jotty-android** behaves against different Jotty se
 
 The app requires **Jotty 1.25.0** or newer ([`JottyServerVersion.MIN_SUPPORTED`](../app/src/main/java/com/jotty/android/util/JottyServerVersion.kt)). When adding or editing an instance, Setup reads `version` from `GET /api/health`; if it parses to an older major.minor, the connection is refused with *"This app requires Jotty 1.25.0 or newer."* A missing (`null`) or unparsable version does not block the connection.
 
+**Recommended: Jotty 1.32.0 or newer.** [1.32.0](https://github.com/fccview/jotty/releases/tag/1.32.0) is a security release, and it is the newest version the app has been checked against. Read its release notes before updating: accounts whose username has a backslash or starts with a dot lose access to their notes and checklists until they are renamed.
+
 ## Checklist item emojis
 
 | Capability | Android behavior |
@@ -68,7 +70,7 @@ All of these routes ship in Jotty 1.25.0, the minimum supported version. The app
 
 ## Server version warning
 
-Settings → About shows `GET /api/health` `version` when available. If the parsed major.minor is **newer than 1.31**, a non-blocking warning explains that this app build has not been fully checked against that server. A newer server never blocks connecting (only servers older than 1.25.0 are refused; see [Minimum server version](#minimum-server-version)). Bump [`JottyServerVersion.COMPAT_CEILING`](../app/src/main/java/com/jotty/android/util/JottyServerVersion.kt) when a release is validated against a newer Jotty.
+Settings → About shows `GET /api/health` `version` when available. If the parsed major.minor is **newer than 1.32**, a non-blocking warning explains that this app build has not been fully checked against that server. A newer server never blocks connecting (only servers older than 1.25.0 are refused; see [Minimum server version](#minimum-server-version)). Bump [`JottyServerVersion.COMPAT_CEILING`](../app/src/main/java/com/jotty/android/util/JottyServerVersion.kt) when a release is validated against a newer Jotty.
 
 ## Sharing (Jotty 1.29+)
 
@@ -149,6 +151,19 @@ TipTap for Kanban item descriptions (also 1.27+) is web-only; the server still s
 | Theme manager rebuild | No change needed: `GET /api/theme` is read as before |
 | Checklist items containing ` | ` | Server-side fix; nothing to change in the app |
 | Public page restyle, ToC, kanban public view | Web-only; share links from the app open them unchanged |
+
+## Jotty 1.32.x
+
+A security release with no changes to the REST routes or request/response schemas the app uses (checked against the 1.31.0 to 1.32.0 diff).
+
+| Capability | Android behavior |
+|------------|------------------|
+| Security fixes (password hashing, sessions, MFA, SSO binding) | Browser sign-in only; API-key auth is unchanged |
+| Attachment item uuid matched case-insensitively (GHSA-77q5-2c7g-v5h2) | No change needed: the same read, upload and delete routes, with the lookup fixed on the server |
+| Stricter usernames (no backslash, no leading dot) | Server-side. An affected account cannot reach its notes and checklists, in the app as on the web, until it is renamed in Jotty's admin panel |
+| Admin setting to stop ticked sub-items ticking their parent (default: unchanged) | No change needed: the app never ticks a parent itself and shows the state the server returns after a tick. Kanban boards always cascade |
+| Template tags carried into notes made from a template | Server-side fix; the new note's tags show in the app |
+| Custom keyboard shortcuts | Web-only |
 
 ## Kanban item archive
 

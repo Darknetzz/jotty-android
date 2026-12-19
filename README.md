@@ -251,4 +251,4 @@ Additional guides live in [`docs/`](docs/README.md): [feature reference](docs/FE
 
 ## License
 
-MIT
+[MIT](LICENSE)

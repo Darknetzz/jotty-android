@@ -124,7 +124,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation(libs.reorderable)
 
-    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.lifecycle:lifecycle-process:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.activity:activity-compose:1.13.0")
@@ -165,7 +165,7 @@ dependencies {
     // Biometric authentication (note passphrase protection)
     implementation("androidx.biometric:biometric:1.4.0")
     // FragmentActivity is required by BiometricPrompt; declared explicitly to avoid relying on transitive resolution.
-    implementation("androidx.fragment:fragment-ktx:1.9.1")
+    implementation("androidx.fragment:fragment-ktx:1.9.2")
 
     // Unit tests
     testImplementation("junit:junit:4.13.2")

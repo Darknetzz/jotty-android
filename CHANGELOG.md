@@ -9,6 +9,7 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 ### Changed
 
 - **Checked against Jotty 1.32** — The app has been checked against Jotty 1.32.0, a security release, which is now the recommended server version. **Settings → About** no longer shows the "newer than this app has been checked against" note for 1.32 servers.
+- **Dependencies** — core-ktx 1.20.0, fragment-ktx 1.9.2, KSP 2.3.16 and Gradle 9.9.4 ([#135](https://github.com/Darknetzz/jotty-android/pull/135)).
 
 ### Fixed
 

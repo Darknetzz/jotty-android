@@ -410,8 +410,7 @@ class MarkdownHtmlTablesTest {
     fun `prepareWysiwygHtmlForMarkdown keeps quotes`() {
         assertEquals(
             "Before\n\n> quote **b**\n\nAfter",
-            prepareWysiwygHtmlForMarkdown("<p>Before</p><blockquote>quote <b>b</b></blockquote><p>After</p>")
-                .replace(Regex("\n{3,}"), "\n\n"),
+            prepareWysiwygHtmlForMarkdown("<p>Before</p><blockquote>quote <b>b</b></blockquote><p>After</p>"),
         )
         assertEquals("> one\n> two", prepareWysiwygHtmlForMarkdown("<blockquote>one<br>two</blockquote>"))
         assertEquals(
@@ -425,7 +424,7 @@ class MarkdownHtmlTablesTest {
     fun `prepareWysiwygHtmlForMarkdown keeps items of list nested in paragraph`() {
         assertEquals("- one\n- two", prepareWysiwygHtmlForMarkdown("<p><ul><li>one</li><li>two</li></ul></p>"))
         assertEquals(
-            "- one\n- two\n\n\nafter",
+            "- one\n- two\n\nafter",
             prepareWysiwygHtmlForMarkdown("<p><ul><li>one</li><li>two</li></ul><p>after</p></p>"),
         )
         assertTrue(prepareWysiwygHtmlForMarkdown("<p>text<ul><li>one</li><li>two</li></ul></p>").endsWith("\n- one\n- two"))

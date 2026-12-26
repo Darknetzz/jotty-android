@@ -1,0 +1,89 @@
+package com.jotty.android.util
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WysiwygMarkdownBlocksTest {
+    private fun roundTrip(markdown: String): String = prepareWysiwygHtmlForMarkdown(prepareNoteContentForWysiwyg(markdown))
+
+    @Test
+    fun `markdown survives opening and saving in the visual editor`() {
+        val notes =
+            listOf(
+                "- one\n- two",
+                "Intro\n- one\n- two\nafter",
+                "Intro\n\n- one\n- two\n\nafter\n\n\nmore",
+                "- a\n  - b\n    - c\n  - d\n- e",
+                "1. a\n   - b\n   - c\n2. d",
+                "3. three\n4. four",
+                "- a\n\n- b",
+                "- a\n  second line\n- b",
+                "- [ ] open\n- [x] done **b**\n  - [ ] nested",
+                "> quote\n> more\n\nafter",
+                "Intro\n\n> quote\n\n- list\n\n> quote",
+                "> - a\n> - b\n>\n> text",
+                "> outer\n> > nested",
+                "> a < b",
+                "Use `<div>` and `a*b*c` here",
+                "- item with `<b>` and ~~old~~ [l](https://a.b/?x=1&y=2)",
+                "# Title\n\nbody\n\n## Second `code`\n\n- a\n\n### Third\n\n> q",
+                "```\n# comment\n- not a list\n  > nor a quote\n\n| a |\n```\n\nafter",
+                "- a\n  ```\n  code\n  ```",
+                "```html\n<div>\n  <p>x</p>\n</div>\n```\n- a",
+                "- a\n\n  - loose nested",
+                "one\n\n---\n\n* * *\n\ntwo",
+                "2 * 3 * 4 and - dash",
+                "| A | B |\n| --- | --- |\n| 1 | 2 |\n\n- after table\n\ntext",
+            )
+        assertEquals(notes.joinToString("\n=====\n"), notes.joinToString("\n=====\n") { roundTrip(it) })
+    }
+
+    @Test
+    fun `equivalent markdown settles after one save`() {
+        val notes =
+            listOf(
+                "# A\n## B\ntext",
+                "* a\n    * b\n+ c",
+                "- a\n1. b",
+                "> a\n\n> b",
+                "> a\nlazy",
+                "\t- tab",
+                "- a\n\t- b",
+            )
+        for (note in notes) {
+            val once = roundTrip(note)
+            assertEquals(once, roundTrip(once))
+        }
+    }
+
+    @Test
+    fun `lists quotes code and tasks are rendered`() {
+        assertEquals("<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>", prepareNoteContentForWysiwyg("- a\n  - b\n- c"))
+        assertEquals("<blockquote>a<br>b</blockquote>", prepareNoteContentForWysiwyg("> a\n> b"))
+        assertEquals("x <code>&lt;b&gt;</code>", prepareNoteContentForWysiwyg("x `<b>`"))
+        assertEquals(
+            "<ul><li><input type=\"checkbox\">&nbsp;a</li><li><input type=\"checkbox\" checked=\"\">&nbsp;b</li></ul>",
+            prepareNoteContentForWysiwyg("- [ ] a\n- [x] b"),
+        )
+        assertFalse(prepareNoteContentForWysiwyg("```\n# x\n- y\n```").contains("<h1>"))
+    }
+
+    @Test
+    fun `lists as other editors write them`() {
+        assertEquals("- a\n  - b", prepareWysiwygHtmlForMarkdown("<ul><li>a</li><ul><li>b</li></ul></ul>"))
+        val tipTap =
+            """<ul data-type="taskList"><li data-checked="true"><label><input type="checkbox" checked="checked"><span></span></label>""" +
+                """<div><p>done</p></div></li></ul>"""
+        assertEquals("- [x] done", prepareWysiwygHtmlForMarkdown(tipTap))
+    }
+
+    @Test
+    fun `note saved as html is shown and reopened`() {
+        val html = "one<br><ul><li><input type=\"checkbox\" checked=\"\">&nbsp;a</li></ul><blockquote>q</blockquote>x <code>&lt;b&gt;</code>"
+        assertEquals(html, prepareNoteContentForWysiwyg(html))
+        val shown = prepareNoteContentForDisplay(html, null)
+        assertTrue(shown, shown.contains("- [x] a\n\n> q\n\nx `<b>`"))
+    }
+}

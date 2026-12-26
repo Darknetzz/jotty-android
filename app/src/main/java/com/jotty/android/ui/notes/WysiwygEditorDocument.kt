@@ -44,6 +44,8 @@ internal fun buildWysiwygEditorDocument(
           h1, h2, h3 { margin: 0.6em 0 0.3em; line-height: 1.25; }
           p { margin: 0.4em 0; }
           code { font-family: monospace; background: rgba(127,127,127,0.15); padding: 0.1em 0.25em; border-radius: 3px; }
+          li:has(> input[type=checkbox]:first-child) { list-style-type: none; margin-left: -1.4em; }
+          li > input[type=checkbox] { width: 1.1em; height: 1.1em; margin: 0; vertical-align: -0.15em; }
           blockquote { margin: 0.4em 0; padding-left: 12px; border-left: 3px solid var(--border-color, #ccc); }
         </style>
         </head>
@@ -160,8 +162,9 @@ internal fun buildWysiwygEditorDocument(
             html += '</tbody></table><p></p>';
             cmd('insertHTML', html);
           }
+          var TASK_CHECKBOX = '<input type="checkbox">&nbsp;';
           function insertTaskList() {
-            cmd('insertHTML', '<ul style="list-style-type:none;padding-left:0;"><li><input type="checkbox" disabled> Task</li></ul><p></p>');
+            cmd('insertHTML', '<ul><li>' + TASK_CHECKBOX + 'Task</li></ul><p></p>');
           }
           function undoEdit() { document.execCommand('undo', false, null); notifyChange(); scheduleFormatStateNotify(); }
           function redoEdit() { document.execCommand('redo', false, null); notifyChange(); scheduleFormatStateNotify(); }
@@ -728,7 +731,7 @@ internal fun buildWysiwygEditorDocument(
             if (!node) return;
             applyingMarkdown = true;
             try {
-              if (applyTypedBlock(node) || applyTypedInline(node)) {
+              if (applyTypedBlock(node) || applyTypedTask(node) || applyTypedInline(node)) {
                 notifyChange();
                 scheduleFormatStateNotify();
               }
@@ -744,15 +747,60 @@ internal fun buildWysiwygEditorDocument(
             event.preventDefault();
             cmd('formatBlock', 'P');
           }
+          function getListItem() {
+            var block = getParentBlock();
+            while (block && block.id !== 'editor' && block.tagName !== 'LI') block = block.parentNode;
+            return block && block.tagName === 'LI' ? block : null;
+          }
+          function getTaskCheckbox(item) {
+            var first = item && item.firstElementChild;
+            return first && first.tagName === 'INPUT' && first.type === 'checkbox' ? first : null;
+          }
+          /** "[ ] " or "[x] " at the start of a list item becomes a checkbox. */
+          function applyTypedTask(node) {
+            var item = node.parentNode;
+            if (item.tagName !== 'LI' || node.previousSibling) return false;
+            var match = /^\[([ \u00a0xX])\][ \u00a0]$/.exec(node.data.slice(0, window.getSelection().anchorOffset));
+            if (!match) return false;
+            deleteBeforeCaret(match[0].length);
+            document.execCommand('insertHTML', false, TASK_CHECKBOX);
+            var box = getTaskCheckbox(getListItem());
+            if (box && /x/i.test(match[1])) box.setAttribute('checked', '');
+            return true;
+          }
+          /** Enter on a task with no text ends the list instead of adding another empty task. */
+          function handleTaskExit(event) {
+            if (event.inputType !== 'insertParagraph') return;
+            var item = getListItem();
+            var box = getTaskCheckbox(item);
+            if (!box || item.textContent.replace(/[\s\u200B]/g, '')) return;
+            item.innerHTML = '<br>';
+            focusElement(item, true);
+          }
+          /** Enter in a task starts a new, unticked task. */
+          function continueTaskList() {
+            var item = getListItem();
+            if (!item || getTaskCheckbox(item) || !getTaskCheckbox(item.previousElementSibling)) return;
+            document.execCommand('insertHTML', false, TASK_CHECKBOX);
+            notifyChange();
+          }
           function handleTypedInput(event) {
             // Changing the page while the keyboard is composing a word confuses it; compositionend follows.
             if (event.isComposing) return;
             // Typing only: undo, delete and paste must not trigger it.
             if (event.inputType === 'insertText') applyTypedMarkdown();
+            if (event.inputType === 'insertParagraph') continueTaskList();
           }
           document.getElementById('editor').addEventListener('input', notifyChange);
           var editor = document.getElementById('editor');
           editor.addEventListener('beforeinput', handleQuoteExit);
+          editor.addEventListener('beforeinput', handleTaskExit);
+          editor.addEventListener('change', function(event) {
+            // Ticking changes the property only; the saved HTML is made from attributes.
+            if (event.target.type !== 'checkbox') return;
+            event.target.toggleAttribute('checked', event.target.checked);
+            notifyChange();
+          });
           editor.addEventListener('input', handleTypedInput);
           editor.addEventListener('compositionend', function() { setTimeout(applyTypedMarkdown, 0); });
           editor.addEventListener('keyup', scheduleFormatStateNotify);

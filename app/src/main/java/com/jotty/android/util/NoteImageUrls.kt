@@ -155,7 +155,9 @@ internal fun prepareNoteContentForDisplay(
     // HTML tables must become GFM before structural HTML→markdown: the paragraph regex
     // stops at the first </p> and breaks layout when cells (or a wrapper <p>) contain tables.
     val withTables = convertHtmlTablesToGfm(withImages)
-    val withStructure = convertHtmlStructuralElementsToMarkdown(withTables)
+    val withCode = convertHtmlCodeToMarkdown(withTables)
+    val withLists = convertHtmlListsToMarkdown(convertHtmlBlockquotesToMarkdown(withCode))
+    val withStructure = releaseAngleBrackets(convertHtmlStructuralElementsToMarkdown(withLists))
     val separated = separateMarkdownHeadingsFromTables(withStructure)
     val withBreaks = preserveExtraBlankLinesForDisplay(separated)
     return resolveNoteImageUrlsInMarkdown(withBreaks, jottyServerUrl)

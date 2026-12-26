@@ -210,7 +210,7 @@ private fun htmlAnchorToMarkdown(match: MatchResult): String {
     return "[$label]($href)"
 }
 
-private fun htmlInlineToMarkdown(html: String): String {
+internal fun htmlInlineToMarkdown(html: String): String {
     // Images first: every tag still left after the loop below is dropped.
     var text = decodeBasicHtmlEntities(convertStandaloneHtmlImgTags(html.trim()))
     text = text.replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), " ")
@@ -221,6 +221,7 @@ private fun htmlInlineToMarkdown(html: String): String {
                 .replace(anchorPattern, ::htmlAnchorToMarkdown)
                 .replace(Regex("""<(strong|b)\b[^>]*>(.*?)</\1>""", regexDotIgnoreCase), "**$2**")
                 .replace(Regex("""<(em|i)\b[^>]*>(.*?)</\1>""", regexDotIgnoreCase), "*$2*")
+                .replace(htmlStrikePattern, "~~$1~~")
                 .replace(Regex("""<code\b[^>]*>(.*?)</code>""", regexDotIgnoreCase), "`$1`")
                 .replace(Regex("""<p\b[^>]*>""", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("""</p>""", RegexOption.IGNORE_CASE), " ")
@@ -440,6 +441,7 @@ private fun buildHtmlTable(
 }
 
 private val markdownImagePattern = Regex("""!\[((?:\\.|[^\]\\])*)]\(([^)\s]+)\)""")
+private val markdownCodePattern = Regex("""(?<!`)`([^`]+)`(?!`)""")
 private val markdownLinkPattern = Regex("""\[((?:\\.|[^\]\\])+)]\(([^)\s]+)\)""")
 
 /** Private-use markers around the index of an image/link held back from escaping and emphasis. */
@@ -452,8 +454,8 @@ private fun markdownEmphasisToHtml(text: String): String =
         .replace(Regex("""\*(.+?)\*"""), "<em>$1</em>")
         .replace(Regex("""~~(.+?)~~"""), "<s>$1</s>")
 
-private fun inlineMarkdownToHtml(text: String): String {
-    // Images and links are taken out first so a `*` or `&` in a URL is left alone.
+internal fun inlineMarkdownToHtml(text: String): String {
+    // Code, images and links are taken out first so a `*` or `&` in a URL is left alone.
     val held = ArrayList<String>()
 
     fun hold(html: String): String {
@@ -461,8 +463,9 @@ private fun inlineMarkdownToHtml(text: String): String {
         return "$HELD_OPEN${held.lastIndex}$HELD_CLOSE"
     }
 
-    var result =
-        markdownImagePattern.replace(text) { match ->
+    var result = markdownCodePattern.replace(text) { match -> hold("<code>${escapeHtmlText(match.groupValues[1])}</code>") }
+    result =
+        markdownImagePattern.replace(result) { match ->
             val alt = match.groupValues[1].replace("\\[", "[").replace("\\]", "]")
             hold("""<img src="${escapeHtmlAttribute(match.groupValues[2])}" alt="${escapeHtmlAttribute(alt)}">""")
         }
@@ -479,23 +482,13 @@ private fun inlineMarkdownToHtml(text: String): String {
     return result
 }
 
-private fun escapeHtmlText(text: String): String =
+internal fun escapeHtmlText(text: String): String =
     text
         .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
 
 private fun escapeHtmlAttribute(text: String): String = escapeHtmlText(text).replace("\"", "&quot;")
-
-private val markdownHeadingLinePattern =
-    Regex("""(?m)^(#{1,6})\s+(.+)$""")
-
-fun convertMarkdownHeadingsToHtml(content: String): String =
-    markdownHeadingLinePattern.replace(content) { match ->
-        val level = match.groupValues[1].length.coerceIn(1, 6)
-        val text = escapeHtmlText(match.groupValues[2].trim())
-        "<h$level>$text</h$level>"
-    }
 
 /** Normalizes markdown headings wrapped in HTML paragraphs from WYSIWYG saves. */
 fun normalizeHtmlParagraphHeadings(html: String): String =
@@ -509,22 +502,21 @@ fun normalizeHtmlParagraphHeadings(html: String): String =
 /** Prepares note body for loading into the WYSIWYG WebView (HTML). */
 fun prepareNoteContentForWysiwyg(content: String): String {
     val stripped = stripInvisibleUnicode(content)
-    if (noteContentContainsRawHtml(stripped)) {
+    // Tags that are only mentioned in Markdown code don't make it an HTML note.
+    if (noteContentContainsRawHtml(stripped.replace(markdownCodeTextPattern, "")) || isSingleLineEditorHtml(stripped)) {
         return normalizeHtmlParagraphHeadings(stripped)
     }
-    var html = convertGfmTablesToHtml(stripped)
-    html = convertMarkdownHeadingsToHtml(html)
-    return html
-        .lines()
-        .joinToString("<br>") { line ->
-            when {
-                line.contains("<table", ignoreCase = true) -> line
-                line.contains("<h", ignoreCase = true) -> line
-                line.isBlank() -> ""
-                else -> inlineMarkdownToHtml(line)
-            }
-        }
+    return markdownToEditorHtml(stripped)
 }
+
+private val markdownCodeTextPattern = Regex("""(?m)^\s*```[\s\S]*?^\s*```|`[^`\n]+`""")
+
+private val editorTagPattern =
+    Regex("""<(?:br|b|strong|i|em|u|s|strike|del|code|a|h[1-6]|ul|ol|blockquote)\b[^>]*>""", RegexOption.IGNORE_CASE)
+
+/** HTML saved by the visual editor can lack the tags above, but it is always one line. */
+private fun isSingleLineEditorHtml(content: String): Boolean =
+    !content.contains('\n') && !content.contains('`') && editorTagPattern.containsMatchIn(content)
 
 fun noteNeedsRichEditor(content: String): Boolean =
     noteContentContainsRawHtml(content) || contentContainsGfmTable(content)
@@ -532,76 +524,6 @@ fun noteNeedsRichEditor(content: String): Boolean =
 /** True when the note body contains a markdown or HTML table. */
 fun contentHasTable(content: String): Boolean =
     content.contains("<table", ignoreCase = true) || contentContainsGfmTable(content)
-
-private val htmlListItemPattern = Regex("""<li\b[^>]*>(.*?)</li>""", regexDotIgnoreCase)
-
-private val paragraphOrListTagPattern = Regex("""<(/?)(p|ul|ol)\b[^>]*>""", RegexOption.IGNORE_CASE)
-
-/**
- * The WebView's list command nests the list in the current paragraph, which would flatten the
- * list to one line. Ends the paragraph before the list instead (a leftover `</p>` is harmless).
- */
-private fun endParagraphsBeforeLists(html: String): String {
-    val out = StringBuilder(html.length)
-    var copied = 0
-    var openParagraph: MatchResult? = null
-    for (tag in paragraphOrListTagPattern.findAll(html)) {
-        val isOpening = tag.groupValues[1].isEmpty()
-        if (tag.groupValues[2].equals("p", ignoreCase = true)) {
-            openParagraph = tag.takeIf { isOpening }
-            continue
-        }
-        val paragraph = openParagraph ?: continue
-        openParagraph = null
-        if (!isOpening) continue
-        val textStart = paragraph.range.last + 1
-        val text = html.substring(textStart, tag.range.first)
-        if (text.isBlank()) {
-            out.append(html, copied, paragraph.range.first)
-        } else {
-            out.append(html, copied, tag.range.first).append("</p>")
-        }
-        copied = tag.range.first
-    }
-    return out.append(html, copied, html.length).toString()
-}
-
-/** Converts HTML lists from the WYSIWYG editor into markdown list lines. */
-fun convertHtmlListsToMarkdown(content: String): String {
-    if (!content.contains("<li", ignoreCase = true)) {
-        return content
-    }
-    var result = endParagraphsBeforeLists(content)
-    for (ordered in listOf(false, true)) {
-        val tag = if (ordered) "ol" else "ul"
-        val listPattern = Regex("""<$tag\b[^>]*>(.*?)</$tag>""", regexDotIgnoreCase)
-        result =
-            listPattern.replace(result) { match ->
-                val lines =
-                    htmlListItemPattern
-                        .findAll(match.groupValues[1])
-                        .mapIndexed { index, item ->
-                            val text = htmlInlineToMarkdown(item.groupValues[1])
-                            if (ordered) "${index + 1}. $text" else "- $text"
-                        }.joinToString("\n")
-                if (lines.isBlank()) "" else "\n$lines\n"
-            }
-    }
-    return result
-}
-
-private val htmlBlockquotePattern = Regex("""<blockquote\b[^>]*>(.*?)</blockquote>""", regexDotIgnoreCase)
-private val adjacentBlockquotePattern = Regex("""</blockquote>\s*<blockquote\b[^>]*>""", RegexOption.IGNORE_CASE)
-
-/** Converts HTML quotes from the WYSIWYG editor into `> ` lines. */
-fun convertHtmlBlockquotesToMarkdown(content: String): String =
-    // Enter in a quote starts a new <blockquote>; keep those together as one quote.
-    htmlBlockquotePattern.replace(adjacentBlockquotePattern.replace(content, "<br>")) { match ->
-        val text = convertHtmlStructuralElementsToMarkdown(convertHtmlListsToMarkdown(match.groupValues[1]))
-        // The marker stays an entity until the caller decodes them, so it can't close a stray `<`.
-        val lines = text.lines().joinToString("\n") { line -> if (line.isBlank()) "&gt;" else "&gt; $line" }
-        if (text.isBlank()) "" else "\n\n$lines\n\n"
-    }
 
 /**
  * Converts WYSIWYG / HTML note body back to markdown when switching to source mode.
@@ -612,7 +534,7 @@ fun prepareWysiwygHtmlForMarkdown(content: String): String {
     if (!stripped.contains('<')) {
         return stripped
     }
-    var result = stripped
+    var result = convertHtmlCodeToMarkdown(holdAngleBrackets(stripped))
     result = convertHtmlTablesToGfm(result)
     result = convertHtmlBlockquotesToMarkdown(result)
     result = convertHtmlListsToMarkdown(result)
@@ -627,7 +549,7 @@ fun prepareWysiwygHtmlForMarkdown(content: String): String {
             .replace(Regex("""<(em|i)\b[^>]*>(.*?)</\1>""", regexDotIgnoreCase), "*$2*")
             .replace(Regex("""<code\b[^>]*>(.*?)</code>""", regexDotIgnoreCase), "`$1`")
     result = result.replace(tagPattern, "")
-    result = decodeBasicHtmlEntities(result)
+    result = releaseAngleBrackets(decodeBasicHtmlEntities(result))
     result = separateMarkdownHeadingsFromTables(result)
     // Keep multiple blank lines (do not collapse \n{3,} → \n\n); view mode maps them to <br>.
     return result.trim()

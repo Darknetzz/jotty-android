@@ -9,6 +9,7 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 ### Added
 
 - **Visual editor: Markdown renders as you type** — Typing `# ` at the start of a line turns it into a heading right away (up to `###### `). The same goes for lists (`- `, `* `, `+ `, `1. `), quotes (`> `), and `**bold**`, `*italic*`, `~~strikethrough~~`, `` `code` `` and `[links](url)` once you type the closing character. Undo brings the typed characters back. Enter on an empty quote line now leaves the quote.
+- **Visual editor: lists, quotes, code and tasks shown when you open a note** — Lists (nested ones too), quotes, inline code and task checkboxes are now rendered when a note is opened in the visual editor, instead of showing the raw Markdown. Checkboxes can be ticked there, `[ ] ` in a list item becomes a checkbox, and Enter in a task adds the next one.
 
 ### Changed
 
@@ -17,7 +18,9 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 ### Fixed
 
-- **Visual editor: quotes and lists lost on save** — When saving as Markdown, quotes lost their `>` and became plain text, and a list could end up on a single line. Both are now kept.
+- **Visual editor: quotes and lists lost on save** — When saving as Markdown, quotes lost their `>` and became plain text, and a list could end up on a single line. Both are now kept, and so are nested lists, checkboxes, strikethrough in headings and lists, and text such as `<div>` in code.
+- **Visual editor: blank lines added around headings on save** — Each edit added blank lines around headings, and lines starting with `#` in a code block were turned into headings. A note now keeps its line breaks.
+- **Lists and quotes saved as HTML** — Lists, quotes and inline code saved by the visual editor as HTML are converted for view mode, and such a note opens correctly in the editor again.
 - **Visual editor: active style highlighted in the toolbar** — The toolbar now fills the buttons for the styles at the cursor (bold, italic, underline, strikethrough, code, headings, lists, quote, link). In installed builds they were always shown as off ([#131](https://github.com/Darknetzz/jotty-android/issues/131)).
 
 ---

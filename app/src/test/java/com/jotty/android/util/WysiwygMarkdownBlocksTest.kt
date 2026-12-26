@@ -28,6 +28,7 @@ class WysiwygMarkdownBlocksTest {
                 "> a < b",
                 "Use `<div>` and `a*b*c` here",
                 "- item with `<b>` and ~~old~~ [l](https://a.b/?x=1&y=2)",
+                "# A\n\n## B\n\n\n### C",
                 "# Title\n\nbody\n\n## Second `code`\n\n- a\n\n### Third\n\n> q",
                 "```\n# comment\n- not a list\n  > nor a quote\n\n| a |\n```\n\nafter",
                 "- a\n  ```\n  code\n  ```",
@@ -73,6 +74,27 @@ class WysiwygMarkdownBlocksTest {
             prepareNoteContentForWysiwyg("- [ ] a\n- [x] b"),
         )
         assertFalse(prepareNoteContentForWysiwyg("```\n# x\n- y\n```").contains("<h1>"))
+    }
+
+    @Test
+    fun `markdown typed in a note saved as html is rendered`() {
+        assertEquals(
+            "<h1>Claude</h1><br>Try <strong>this</strong><br><ul><li>a</li></ul>",
+            prepareNoteContentForWysiwyg("<p>#&nbsp;Claude</p><p><br></p><p>Try **this**</p><p>- a</p>"),
+        )
+        assertEquals("<h1>Claude</h1>text", prepareNoteContentForWysiwyg("<div># Claude</div><div>text</div>"))
+        // Alignment has no Markdown form: keep the HTML, but still show the heading.
+        assertEquals(
+            "<h1>Claude &amp; <b>co</b></h1><p style=\"text-align: center\">x</p>",
+            prepareNoteContentForWysiwyg("<p>#&nbsp;Claude &amp; <b>co</b><br></p><p style=\"text-align: center\">x</p>"),
+        )
+    }
+
+    @Test
+    fun `enter in the editor saves one blank line`() {
+        assertEquals("a\n\nb", prepareWysiwygHtmlForMarkdown("<p>a</p><p>b</p>"))
+        assertEquals("a\n\n\nb", prepareWysiwygHtmlForMarkdown("<p>a</p><p><br></p><p>b</p>"))
+        assertEquals("# T\n\nb", prepareWysiwygHtmlForMarkdown("<h1>T</h1><p>b</p>"))
     }
 
     @Test

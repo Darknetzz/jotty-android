@@ -270,6 +270,10 @@ private val htmlDivPattern =
 private val htmlStrikePattern =
     Regex("""<(?:strike|s|del)\b[^>]*>(.*?)</(?:strike|s|del)>""", regexDotIgnoreCase)
 
+/** Private-use mark for the start and end of a paragraph or heading. */
+private const val PARAGRAPH_EDGE = '\uE005'
+private val paragraphGapPattern = Regex("""$PARAGRAPH_EDGE(\n*)$PARAGRAPH_EDGE""")
+
 /**
  * Converts block-level HTML from WYSIWYG saves into markdown before table/image conversion.
  *
@@ -287,7 +291,7 @@ fun convertHtmlStructuralElementsToMarkdown(content: String): String {
             val level = match.groupValues[1].toIntOrNull() ?: 1
             val prefix = "#".repeat(level.coerceIn(1, 6))
             val text = htmlInlineToMarkdown(match.groupValues[2])
-            "\n\n$prefix $text\n\n"
+            "$PARAGRAPH_EDGE$prefix $text$PARAGRAPH_EDGE"
         }
     result =
         result.replace(htmlStrikePattern) { match ->
@@ -297,7 +301,7 @@ fun convertHtmlStructuralElementsToMarkdown(content: String): String {
         result.replace(htmlParagraphPattern) { match ->
             val text = htmlInlineToMarkdown(match.groupValues[1])
             // Empty <p><br></p> is one Enter blank line (same as empty div).
-            if (text.isBlank()) "\n" else "\n\n$text\n\n"
+            if (text.isBlank()) "\n" else "$PARAGRAPH_EDGE$text$PARAGRAPH_EDGE"
         }
     result =
         result.replace(htmlDivPattern) { match ->
@@ -306,6 +310,9 @@ fun convertHtmlStructuralElementsToMarkdown(content: String): String {
             if (text.isBlank()) "\n" else "\n$text\n"
         }
     result = result.replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), "\n")
+    // Neighbouring paragraphs share one blank line.
+    result = paragraphGapPattern.replace(result) { match -> "\n\n" + match.groupValues[1] }
+    result = result.replace(PARAGRAPH_EDGE.toString(), "\n\n")
     // Do not collapse \n{3,} here — multiple Enter blank lines must survive for display/save.
     return result.trim()
 }
@@ -491,14 +498,18 @@ internal fun escapeHtmlText(text: String): String =
 
 private fun escapeHtmlAttribute(text: String): String = escapeHtmlText(text).replace("\"", "&quot;")
 
-/** Normalizes markdown headings wrapped in HTML paragraphs from WYSIWYG saves. */
+private val paragraphHeadingPattern =
+    Regex(
+        """<(p|div)\b[^>]*>(?:\s|&nbsp;)*(#{1,6})(?:\s|&nbsp;)+((?:[^<]|<(?!/?(?:p|div|br)\b))+?)(?:\s|&nbsp;|<br\s*/?>)*</\1>""",
+        RegexOption.IGNORE_CASE,
+    )
+
+/** Renders markdown headings that were typed as text in a paragraph of an HTML note. */
 fun normalizeHtmlParagraphHeadings(html: String): String =
-    Regex("""<p\b[^>]*>\s*(#{1,6})\s+([^<]+?)\s*</p>""", regexDotIgnoreCase)
-        .replace(html) { match ->
-            val level = match.groupValues[1].length.coerceIn(1, 6)
-            val text = escapeHtmlText(match.groupValues[2].trim())
-            "<h$level>$text</h$level>"
-        }
+    paragraphHeadingPattern.replace(html) { match ->
+        val level = match.groupValues[2].length
+        "<h$level>${match.groupValues[3]}</h$level>"
+    }
 
 /** Prepares note body for loading into the WYSIWYG WebView (HTML). */
 fun prepareNoteContentForWysiwyg(content: String): String {
@@ -506,12 +517,31 @@ fun prepareNoteContentForWysiwyg(content: String): String {
     // Tags in Markdown code, or for a colour or underline, don't make it an HTML note.
     val structure = stripped.replace(markdownCodeTextPattern, "").replace(inlineHtmlTagPattern, "")
     if (noteContentContainsRawHtml(structure) || isSingleLineEditorHtml(structure)) {
-        return normalizeHtmlParagraphHeadings(stripped)
+        // Older versions saved typed Markdown as text in HTML paragraphs. Notes with only simple
+        // HTML go through Markdown so that text is rendered; others keep their layout.
+        val codeHasTags = markdownCodeTextPattern.findAll(stripped).any { it.value.contains('<') }
+        return if (!codeHasTags && hasOnlySimpleHtml(stripped)) {
+            markdownToEditorHtml(prepareWysiwygHtmlForMarkdown(stripped))
+        } else {
+            normalizeHtmlParagraphHeadings(stripped)
+        }
     }
     return markdownToEditorHtml(stripped)
 }
 
 private val markdownCodeTextPattern = Regex("""(?m)^\s*```[\s\S]*?^\s*```|`[^`\n]+`""")
+
+private val simpleHtmlTagPattern =
+    Regex(
+        """</?(?:p|div|br|h[1-6]|ul|ol|li|blockquote|strong|b|em|i|s|strike|del|code)\s*/?>|</a>|""" +
+            """<a\s+href="[^"<>]*"\s*>|<img(?:\s+(?:src|alt)="[^"<>]*")+\s*/?>|""" +
+            """<ol\s+start="\d+"\s*>|<input\s+type="checkbox"(?:\s+(?:checked|disabled)(?:="[^"<>]*")?)*\s*/?>""",
+        RegexOption.IGNORE_CASE,
+    )
+
+/** True when every tag has a Markdown form, so nothing is lost by converting. */
+private fun hasOnlySimpleHtml(html: String): Boolean =
+    !html.replace(simpleHtmlTagPattern, "").replace(inlineHtmlTagPattern, "").contains('<')
 
 private val editorTagPattern =
     Regex("""<(?:br|b|strong|i|em|u|s|strike|del|code|a|h[1-6]|ul|ol|blockquote)\b[^>]*>""", RegexOption.IGNORE_CASE)

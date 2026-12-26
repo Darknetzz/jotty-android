@@ -61,6 +61,7 @@ private fun newlinesFromSave(
 ): Int {
     fun isOwnParagraph(block: EditorBlock) = block == EditorBlock.HEADING || block == EditorBlock.TABLE
     return when {
+        previous == EditorBlock.HEADING && next == EditorBlock.HEADING -> 2
         isOwnParagraph(previous) && isOwnParagraph(next) -> 4
         isOwnParagraph(previous) || isOwnParagraph(next) -> 2
         previous == EditorBlock.TEXT && next == EditorBlock.TEXT -> 0

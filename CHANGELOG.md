@@ -22,6 +22,8 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 - **Visual editor: quotes and lists lost on save** — When saving as Markdown, quotes lost their `>` and became plain text, and a list could end up on a single line. Both are now kept, and so are nested lists, checkboxes, strikethrough in headings and lists, and text such as `<div>` in code.
 - **Visual editor: blank lines added around headings on save** — Each edit added blank lines around headings, and lines starting with `#` in a code block were turned into headings. A note now keeps its line breaks.
 - **Visual editor: unedited notes changed on save** — Saving, or switching to **Markdown**, without having edited the text in the visual editor now leaves it exactly as it was. Text such as `&lt;` or `&` is also kept as written.
+- **Visual editor: raw Markdown in notes saved as HTML** — Notes where an earlier version stored typed Markdown such as `# Heading` as plain text inside HTML now show it rendered when opened in the visual editor.
+- **Visual editor: too many blank lines between paragraphs** — Pressing Enter saved three blank lines between two paragraphs instead of one.
 - **Lists and quotes saved as HTML** — Lists, quotes and inline code saved by the visual editor as HTML are converted for view mode, and such a note opens correctly in the editor again.
 - **Visual editor: active style highlighted in the toolbar** — The toolbar now fills the buttons for the styles at the cursor (bold, italic, underline, strikethrough, code, headings, lists, quote, link). In installed builds they were always shown as off ([#131](https://github.com/Darknetzz/jotty-android/issues/131)).
 

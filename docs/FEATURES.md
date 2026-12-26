@@ -45,6 +45,7 @@ Paths are relative to `app/src/main/java/com/jotty/android/`.
 **Editing**
 - Default: Markdown source editor with toolbar and list continuation on Enter (`NoteEditor.kt`, `MarkdownToolbar.kt`, `MarkdownEditing.kt`).
 - Optional rich editor: Settings → Behavior → rich note editor, a bundled WebView WYSIWYG editor (`ui/notes/WysiwygNoteEditor.kt`).
+- The visual editor renders Markdown as it is typed (`applyTypedMarkdown` in `ui/notes/WysiwygEditorDocument.kt`): block markers on the following space, inline markers when closed. It only reacts to typing (not paste or undo), waits for `compositionend` while the keyboard is composing, and skips code; block markers are also ignored in tables and lists. Anything it renders must survive `prepareWysiwygHtmlForMarkdown`.
 - Switching between **Visual** and **Markdown** converts the body with `util/MarkdownHtmlTables.kt`: `prepareWysiwygHtmlForMarkdown` (also used on save when "save as Markdown" is on) and `prepareNoteContentForWysiwyg`. Both directions must keep images and links (`<img>` ↔ `![alt](url)`, `<a>` ↔ `[text](url)`), inside blocks too.
 - Editing web-origin HTML or tables shows a save hint (`NoteSaveBehavior.kt`).
 - Drafts autosave to `NoteDraftStore` (files in `noBackupFilesDir`, not Room) until saved or discarded; opening a note with a draft offers to restore it. Never store encrypted-note plaintext there.

@@ -180,7 +180,8 @@ internal fun buildWysiwygEditorDocument(
             suppressNotify = false;
           }
           function getContent() {
-            return document.getElementById('editor').innerHTML;
+            // Zero-width spaces only keep the caret outside inline styles (see replaceTypedInline).
+            return document.getElementById('editor').innerHTML.replace(/\u200B/g, '');
           }
           function getParentBlock() {
             var sel = window.getSelection();
@@ -629,8 +630,131 @@ internal fun buildWysiwygEditorDocument(
               AndroidBridge.onContentChanged(getContent());
             }
           }
+          // Markdown typed in the editor is rendered right away: block markers on the space after
+          // them ("# "), inline markers when they are closed ("**bold**").
+          var applyingMarkdown = false;
+          function typedTextNode() {
+            var sel = window.getSelection();
+            if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return null;
+            var node = sel.anchorNode;
+            if (!node || node.nodeType !== 3 || !editor.contains(node)) return null;
+            if (isInCode() || isInsideTag('PRE')) return null;
+            return node;
+          }
+          /** Text from the start of the line to the caret, or null when the line can't become a block. */
+          function plainLineBeforeCaret(node) {
+            var parent = node.parentNode;
+            if (parent !== editor && !/^(P|DIV)$/.test(parent.tagName)) return null;
+            if (isInTable() || isInsideTag('LI')) return null;
+            var text = node.data.slice(0, window.getSelection().anchorOffset);
+            var prev = node.previousSibling;
+            while (prev && prev.nodeType === 3) {
+              text = prev.data + text;
+              prev = prev.previousSibling;
+            }
+            var startsLine = !prev ||
+              /^(BR|P|DIV|H[1-6]|UL|OL|BLOCKQUOTE|TABLE|PRE|HR)$/.test(prev.tagName || '');
+            return startsLine ? text : null;
+          }
+          function deleteBeforeCaret(count) {
+            var sel = window.getSelection();
+            for (var i = 0; i < count; i++) sel.modify('extend', 'backward', 'character');
+            document.execCommand('delete', false, null);
+          }
+          function applyTypedBlock(node) {
+            var line = plainLineBeforeCaret(node);
+            var match = line && /^(#{1,6}|[-*+]|1[.)]|>)[ \u00a0]$/.exec(line);
+            if (!match) return false;
+            var marker = match[1];
+            var isList = !/^[#>]/.test(marker);
+            // Lists move the caret to the start of the item, so their marker has to go first.
+            if (isList) deleteBeforeCaret(match[0].length);
+            if (marker.charAt(0) === '#') {
+              document.execCommand('formatBlock', false, 'H' + marker.length);
+            } else if (marker === '>') {
+              document.execCommand('formatBlock', false, 'BLOCKQUOTE');
+            } else {
+              document.execCommand(marker.charAt(0) === '1' ? 'insertOrderedList' : 'insertUnorderedList', false, null);
+            }
+            if (!isList) deleteBeforeCaret(match[0].length);
+            return true;
+          }
+          function replaceTypedInline(node, length, html) {
+            var sel = window.getSelection();
+            var end = sel.anchorOffset;
+            var range = document.createRange();
+            range.setStart(node, end - length);
+            range.setEnd(node, end);
+            sel.removeAllRanges();
+            sel.addRange(range);
+            // The zero-width space keeps the caret, and so the next typed text, outside the style.
+            document.execCommand('insertHTML', false, html + '\u200B');
+            // In a heading, insertHTML pins the inserted text to the normal font size.
+            var block = getParentBlock();
+            if (block && /^H[1-6]$/.test(block.tagName)) {
+              block.querySelectorAll('[style]').forEach(function(el) {
+                el.style.removeProperty('font-size');
+                if (!el.getAttribute('style')) el.removeAttribute('style');
+              });
+            }
+          }
+          function applyTypedInline(node) {
+            var text = node.data.slice(0, window.getSelection().anchorOffset);
+            var link = /(^|[^!\\])(\[([^\[\]]+)\]\(([^\s()]+)\))$/.exec(text);
+            if (link) {
+              if (isInLink()) return false;
+              replaceTypedInline(node, link[2].length, '<a href="' + escapeHtmlText(link[4]) + '">' + escapeHtmlText(link[3]) + '</a>');
+              return true;
+            }
+            var styles = [
+              [/(^|[^`\\])(`([^`]+)`)$/, 'code'],
+              [/(^|[^*\\])(\*\*([^*\s]|[^*\s][^*]*[^*\s])\*\*)$/, 'strong'],
+              [/(^|[^\w*\\])(\*([^*\s]|[^*\s][^*]*[^*\s])\*)$/, 'em'],
+              [/(^|[^~\\])(~~([^~\s]|[^~\s][^~]*[^~\s])~~)$/, 's']
+            ];
+            for (var i = 0; i < styles.length; i++) {
+              var match = styles[i][0].exec(text);
+              if (match) {
+                var tag = styles[i][1];
+                replaceTypedInline(node, match[2].length, '<' + tag + '>' + escapeHtmlText(match[3]) + '</' + tag + '>');
+                return true;
+              }
+            }
+            return false;
+          }
+          function applyTypedMarkdown() {
+            if (applyingMarkdown) return;
+            var node = typedTextNode();
+            if (!node) return;
+            applyingMarkdown = true;
+            try {
+              if (applyTypedBlock(node) || applyTypedInline(node)) {
+                notifyChange();
+                scheduleFormatStateNotify();
+              }
+            } finally {
+              applyingMarkdown = false;
+            }
+          }
+          /** Enter on an empty quote line leaves the quote, as it does in a list. */
+          function handleQuoteExit(event) {
+            if (event.inputType !== 'insertParagraph') return;
+            var block = getParentBlock();
+            if (!block || block.tagName !== 'BLOCKQUOTE' || block.textContent.trim()) return;
+            event.preventDefault();
+            cmd('formatBlock', 'P');
+          }
+          function handleTypedInput(event) {
+            // Changing the page while the keyboard is composing a word confuses it; compositionend follows.
+            if (event.isComposing) return;
+            // Typing only: undo, delete and paste must not trigger it.
+            if (event.inputType === 'insertText') applyTypedMarkdown();
+          }
           document.getElementById('editor').addEventListener('input', notifyChange);
           var editor = document.getElementById('editor');
+          editor.addEventListener('beforeinput', handleQuoteExit);
+          editor.addEventListener('input', handleTypedInput);
+          editor.addEventListener('compositionend', function() { setTimeout(applyTypedMarkdown, 0); });
           editor.addEventListener('keyup', scheduleFormatStateNotify);
           editor.addEventListener('mouseup', scheduleFormatStateNotifySoon);
           editor.addEventListener('touchend', scheduleFormatStateNotifySoon);

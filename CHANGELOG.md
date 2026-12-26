@@ -6,6 +6,10 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 ## [dev-latest](https://github.com/Darknetzz/jotty-android/releases/tag/dev-latest)
 
+### Added
+
+- **Visual editor: Markdown renders as you type** — Typing `# ` at the start of a line turns it into a heading right away (up to `###### `). The same goes for lists (`- `, `* `, `+ `, `1. `), quotes (`> `), and `**bold**`, `*italic*`, `~~strikethrough~~`, `` `code` `` and `[links](url)` once you type the closing character. Undo brings the typed characters back. Enter on an empty quote line now leaves the quote.
+
 ### Changed
 
 - **Checked against Jotty 1.32** — The app has been checked against Jotty 1.32.0, a security release, which is now the recommended server version. **Settings → About** no longer shows the "newer than this app has been checked against" note for 1.32 servers.
@@ -13,6 +17,7 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 ### Fixed
 
+- **Visual editor: quotes and lists lost on save** — When saving as Markdown, quotes lost their `>` and became plain text, and a list could end up on a single line. Both are now kept.
 - **Visual editor: active style highlighted in the toolbar** — The toolbar now fills the buttons for the styles at the cursor (bold, italic, underline, strikethrough, code, headings, lists, quote, link). In installed builds they were always shown as off ([#131](https://github.com/Darknetzz/jotty-android/issues/131)).
 
 ---

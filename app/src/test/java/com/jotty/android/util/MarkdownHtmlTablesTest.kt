@@ -407,6 +407,32 @@ class MarkdownHtmlTablesTest {
     }
 
     @Test
+    fun `prepareWysiwygHtmlForMarkdown keeps quotes`() {
+        assertEquals(
+            "Before\n\n> quote **b**\n\nAfter",
+            prepareWysiwygHtmlForMarkdown("<p>Before</p><blockquote>quote <b>b</b></blockquote><p>After</p>")
+                .replace(Regex("\n{3,}"), "\n\n"),
+        )
+        assertEquals("> one\n> two", prepareWysiwygHtmlForMarkdown("<blockquote>one<br>two</blockquote>"))
+        assertEquals(
+            "> one\n> two",
+            prepareWysiwygHtmlForMarkdown("<blockquote>one</blockquote><blockquote>two</blockquote>"),
+        )
+        assertEquals("> a < b", prepareWysiwygHtmlForMarkdown("<blockquote>a &lt; b</blockquote>"))
+    }
+
+    @Test
+    fun `prepareWysiwygHtmlForMarkdown keeps items of list nested in paragraph`() {
+        assertEquals("- one\n- two", prepareWysiwygHtmlForMarkdown("<p><ul><li>one</li><li>two</li></ul></p>"))
+        assertEquals(
+            "- one\n- two\n\n\nafter",
+            prepareWysiwygHtmlForMarkdown("<p><ul><li>one</li><li>two</li></ul><p>after</p></p>"),
+        )
+        assertTrue(prepareWysiwygHtmlForMarkdown("<p>text<ul><li>one</li><li>two</li></ul></p>").endsWith("\n- one\n- two"))
+        assertEquals("1. one\n2. two", prepareWysiwygHtmlForMarkdown("<p><ol><li>one</li><li>two</li></ol></p>"))
+    }
+
+    @Test
     fun `prepareWysiwygHtmlForMarkdown keeps attachment links`() {
         val link = """<a href="/api/attachment/f.pdf">f.pdf</a>&nbsp;"""
         val expected = "[f.pdf](/api/attachment/f.pdf)"

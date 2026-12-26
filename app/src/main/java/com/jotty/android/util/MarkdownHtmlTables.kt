@@ -535,12 +535,43 @@ fun contentHasTable(content: String): Boolean =
 
 private val htmlListItemPattern = Regex("""<li\b[^>]*>(.*?)</li>""", regexDotIgnoreCase)
 
+private val paragraphOrListTagPattern = Regex("""<(/?)(p|ul|ol)\b[^>]*>""", RegexOption.IGNORE_CASE)
+
+/**
+ * The WebView's list command nests the list in the current paragraph, which would flatten the
+ * list to one line. Ends the paragraph before the list instead (a leftover `</p>` is harmless).
+ */
+private fun endParagraphsBeforeLists(html: String): String {
+    val out = StringBuilder(html.length)
+    var copied = 0
+    var openParagraph: MatchResult? = null
+    for (tag in paragraphOrListTagPattern.findAll(html)) {
+        val isOpening = tag.groupValues[1].isEmpty()
+        if (tag.groupValues[2].equals("p", ignoreCase = true)) {
+            openParagraph = tag.takeIf { isOpening }
+            continue
+        }
+        val paragraph = openParagraph ?: continue
+        openParagraph = null
+        if (!isOpening) continue
+        val textStart = paragraph.range.last + 1
+        val text = html.substring(textStart, tag.range.first)
+        if (text.isBlank()) {
+            out.append(html, copied, paragraph.range.first)
+        } else {
+            out.append(html, copied, tag.range.first).append("</p>")
+        }
+        copied = tag.range.first
+    }
+    return out.append(html, copied, html.length).toString()
+}
+
 /** Converts HTML lists from the WYSIWYG editor into markdown list lines. */
 fun convertHtmlListsToMarkdown(content: String): String {
     if (!content.contains("<li", ignoreCase = true)) {
         return content
     }
-    var result = content
+    var result = endParagraphsBeforeLists(content)
     for (ordered in listOf(false, true)) {
         val tag = if (ordered) "ol" else "ul"
         val listPattern = Regex("""<$tag\b[^>]*>(.*?)</$tag>""", regexDotIgnoreCase)
@@ -559,6 +590,19 @@ fun convertHtmlListsToMarkdown(content: String): String {
     return result
 }
 
+private val htmlBlockquotePattern = Regex("""<blockquote\b[^>]*>(.*?)</blockquote>""", regexDotIgnoreCase)
+private val adjacentBlockquotePattern = Regex("""</blockquote>\s*<blockquote\b[^>]*>""", RegexOption.IGNORE_CASE)
+
+/** Converts HTML quotes from the WYSIWYG editor into `> ` lines. */
+fun convertHtmlBlockquotesToMarkdown(content: String): String =
+    // Enter in a quote starts a new <blockquote>; keep those together as one quote.
+    htmlBlockquotePattern.replace(adjacentBlockquotePattern.replace(content, "<br>")) { match ->
+        val text = convertHtmlStructuralElementsToMarkdown(convertHtmlListsToMarkdown(match.groupValues[1]))
+        // The marker stays an entity until the caller decodes them, so it can't close a stray `<`.
+        val lines = text.lines().joinToString("\n") { line -> if (line.isBlank()) "&gt;" else "&gt; $line" }
+        if (text.isBlank()) "" else "\n\n$lines\n\n"
+    }
+
 /**
  * Converts WYSIWYG / HTML note body back to markdown when switching to source mode.
  * Plain markdown passes through unchanged.
@@ -570,6 +614,7 @@ fun prepareWysiwygHtmlForMarkdown(content: String): String {
     }
     var result = stripped
     result = convertHtmlTablesToGfm(result)
+    result = convertHtmlBlockquotesToMarkdown(result)
     result = convertHtmlListsToMarkdown(result)
     result = convertHtmlStructuralElementsToMarkdown(result)
     result = convertHtmlImagesToMarkdown(result)

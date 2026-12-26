@@ -425,7 +425,7 @@ private fun buildHtmlTable(
     return buildString {
         append("<table><thead><tr>")
         for (cell in headerCells) {
-            append("<th>").append(escapeHtmlText(cell)).append("</th>")
+            append("<th>").append(inlineMarkdownToHtml(cell)).append("</th>")
         }
         append("</tr></thead><tbody>")
         for (row in bodyRows) {
@@ -474,6 +474,7 @@ internal fun inlineMarkdownToHtml(text: String): String {
             val label = markdownEmphasisToHtml(match.groupValues[1])
             hold("""<a href="${escapeHtmlAttribute(match.groupValues[2])}">$label</a>""")
         }
+    result = inlineHtmlTagPattern.replace(result) { match -> hold(match.value) }
     result = markdownEmphasisToHtml(result)
     // Last held first: a link's label can hold an image.
     for (index in held.indices.reversed()) {
@@ -502,8 +503,9 @@ fun normalizeHtmlParagraphHeadings(html: String): String =
 /** Prepares note body for loading into the WYSIWYG WebView (HTML). */
 fun prepareNoteContentForWysiwyg(content: String): String {
     val stripped = stripInvisibleUnicode(content)
-    // Tags that are only mentioned in Markdown code don't make it an HTML note.
-    if (noteContentContainsRawHtml(stripped.replace(markdownCodeTextPattern, "")) || isSingleLineEditorHtml(stripped)) {
+    // Tags in Markdown code, or for a colour or underline, don't make it an HTML note.
+    val structure = stripped.replace(markdownCodeTextPattern, "").replace(inlineHtmlTagPattern, "")
+    if (noteContentContainsRawHtml(structure) || isSingleLineEditorHtml(structure)) {
         return normalizeHtmlParagraphHeadings(stripped)
     }
     return markdownToEditorHtml(stripped)
@@ -527,14 +529,14 @@ fun contentHasTable(content: String): Boolean =
 
 /**
  * Converts WYSIWYG / HTML note body back to markdown when switching to source mode.
- * Plain markdown passes through unchanged.
+ * Only for HTML from the editor: Markdown that mentions tags or entities would lose them.
  */
 fun prepareWysiwygHtmlForMarkdown(content: String): String {
     val stripped = stripInvisibleUnicode(content)
     if (!stripped.contains('<')) {
-        return stripped
+        return releaseEscapedText(decodeBasicHtmlEntities(holdEscapedText(stripped)))
     }
-    var result = convertHtmlCodeToMarkdown(holdAngleBrackets(stripped))
+    var result = holdInlineHtmlTags(convertHtmlCodeToMarkdown(holdEscapedText(stripped)))
     result = convertHtmlTablesToGfm(result)
     result = convertHtmlBlockquotesToMarkdown(result)
     result = convertHtmlListsToMarkdown(result)
@@ -549,7 +551,7 @@ fun prepareWysiwygHtmlForMarkdown(content: String): String {
             .replace(Regex("""<(em|i)\b[^>]*>(.*?)</\1>""", regexDotIgnoreCase), "*$2*")
             .replace(Regex("""<code\b[^>]*>(.*?)</code>""", regexDotIgnoreCase), "`$1`")
     result = result.replace(tagPattern, "")
-    result = releaseAngleBrackets(decodeBasicHtmlEntities(result))
+    result = releaseEscapedText(decodeBasicHtmlEntities(result))
     result = separateMarkdownHeadingsFromTables(result)
     // Keep multiple blank lines (do not collapse \n{3,} → \n\n); view mode maps them to <br>.
     return result.trim()

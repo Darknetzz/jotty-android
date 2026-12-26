@@ -35,6 +35,11 @@ class WysiwygMarkdownBlocksTest {
                 "- a\n\n  - loose nested",
                 "one\n\n---\n\n* * *\n\ntwo",
                 "2 * 3 * 4 and - dash",
+                "Escaped &lt;b&gt; &amp; plain a & b < c",
+                "One line & more",
+                "**x** <u>under</u>",
+                "# T <u>u</u>\n\ntext <span style=\"color: rgb(1, 2, 3)\">red **b**</span>\n- <mark>m</mark>",
+                "| **A** | <u>B</u> |\n| --- | --- |\n| 1 | 2 |",
                 "| A | B |\n| --- | --- |\n| 1 | 2 |\n\n- after table\n\ntext",
             )
         assertEquals(notes.joinToString("\n=====\n"), notes.joinToString("\n=====\n") { roundTrip(it) })
@@ -68,6 +73,16 @@ class WysiwygMarkdownBlocksTest {
             prepareNoteContentForWysiwyg("- [ ] a\n- [x] b"),
         )
         assertFalse(prepareNoteContentForWysiwyg("```\n# x\n- y\n```").contains("<h1>"))
+    }
+
+    @Test
+    fun `colours fonts and underline are kept and editor noise is dropped`() {
+        assertEquals(
+            "a <u>b</u> <span style=\"font-family: &quot;X Y&quot;\">c</span> d",
+            prepareWysiwygHtmlForMarkdown(
+                "<p>a <u>b</u> <span style=\"font-family: &quot;X Y&quot;\">c</span><span style=\"font-size: 16px;\"> d</span></p>",
+            ),
+        )
     }
 
     @Test

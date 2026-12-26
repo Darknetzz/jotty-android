@@ -126,7 +126,7 @@ internal fun NoteDetailScreen(
     biometricSaveOfferEnabled: Boolean = true,
     categorySuggestions: List<String> = emptyList(),
     richEditorEnabled: Boolean = false,
-    visualEditorSaveAsMarkdown: Boolean = false,
+    visualEditorSaveAsMarkdown: Boolean = true,
     compactTableToolbar: Boolean = false,
     noteSnapshotsEnabled: Boolean = true,
     openNotesInEditMode: Boolean = false,
@@ -195,6 +195,9 @@ internal fun NoteDetailScreen(
     var editorReloadNonce by rememberSaveable(note.id) { mutableIntStateOf(0) }
     var wysiwygWebView by remember(note.id) { mutableStateOf<WebView?>(null) }
     var wysiwygBridge by remember(note.id) { mutableStateOf<WysiwygEditorBridge?>(null) }
+
+    // The body stays as it was loaded until the visual editor changes it; only then is it editor HTML.
+    var bodyIsEditorHtml by rememberSaveable(note.id) { mutableStateOf(false) }
     var encryptedVisualAcknowledged by rememberSaveable(note.id) { mutableStateOf(false) }
     var showEncryptedVisualConfirm by remember { mutableStateOf(false) }
     var showUnsavedChangesConfirm by remember { mutableStateOf(false) }
@@ -386,13 +389,19 @@ internal fun NoteDetailScreen(
     }
 
     fun bodyAfterVisualSave(html: String): String =
-        if (visualEditorSaveAsMarkdown) {
+        if (visualEditorSaveAsMarkdown && (bodyIsEditorHtml || wysiwygBridge?.wasEditedByUser() == true)) {
             prepareWysiwygHtmlForMarkdown(html)
         } else {
             html
         }
 
-    fun isVisualBodySafeToSave(body: String): Boolean = !detailVm.isUnsafeVisualPlaintextForSave(body)
+    // Markdown can hold a literal `&lt;`; in editor HTML it means the text was escaped twice.
+    fun isVisualBodySafeToSave(body: String): Boolean =
+        if (visualEditorSaveAsMarkdown) {
+            !detailVm.isUnsafePlaintextForSave(body)
+        } else {
+            !detailVm.isUnsafeVisualPlaintextForSave(body)
+        }
 
     fun handleSaveFailed() {
         scope.launch {
@@ -506,7 +515,8 @@ internal fun NoteDetailScreen(
 
     fun applyNoteEditModeChange(mode: NoteEditMode) {
         if (mode == NoteEditMode.Markdown && noteEditMode == NoteEditMode.Visual) {
-            setEditBody(prepareWysiwygHtmlForMarkdown(currentEditBody()))
+            if (bodyIsEditorHtml) setEditBody(prepareWysiwygHtmlForMarkdown(currentEditBody()))
+            bodyIsEditorHtml = false
         }
         noteEditMode = mode
         editorReloadNonce++
@@ -528,6 +538,10 @@ internal fun NoteDetailScreen(
     fun formatSnapshotLabel(epochMs: Long): String {
         val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         return Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).format(formatter)
+    }
+
+    LaunchedEffect(isEditing) {
+        if (!isEditing) bodyIsEditorHtml = false
     }
 
     LaunchedEffect(isEditing, isEncrypted, encryptedVisualAcknowledged, noteEditMode) {
@@ -992,11 +1006,14 @@ internal fun NoteDetailScreen(
                                     onTitleChange = { detailVm.setTitle(it) },
                                     content = editBody,
                                     contentReloadKey = editorReloadKey,
-                                    onContentChange = ::setEditBody,
+                                    onContentChange = {
+                                        bodyIsEditorHtml = true
+                                        setEditBody(it)
+                                    },
                                     category = category,
                                     onCategoryChange = { detailVm.setCategory(it) },
                                     categorySuggestions = categorySuggestions,
-                                    showHtmlSaveHint = noteContentContainsRawHtml(editBody),
+                                    showHtmlSaveHint = !visualEditorSaveAsMarkdown && noteContentContainsRawHtml(editBody),
                                     onEditorWebView = { wysiwygWebView = it },
                                     onEditorBridge = { wysiwygBridge = it },
                                     onEditorRendererGone = { editorReloadNonce++ },

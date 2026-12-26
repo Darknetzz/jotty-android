@@ -157,7 +157,7 @@ internal fun prepareNoteContentForDisplay(
     val withTables = convertHtmlTablesToGfm(withImages)
     val withCode = convertHtmlCodeToMarkdown(withTables)
     val withLists = convertHtmlListsToMarkdown(convertHtmlBlockquotesToMarkdown(withCode))
-    val withStructure = releaseAngleBrackets(convertHtmlStructuralElementsToMarkdown(withLists))
+    val withStructure = releaseEscapedText(convertHtmlStructuralElementsToMarkdown(withLists))
     val separated = separateMarkdownHeadingsFromTables(withStructure)
     val withBreaks = preserveExtraBlankLinesForDisplay(separated)
     return resolveNoteImageUrlsInMarkdown(withBreaks, jottyServerUrl)

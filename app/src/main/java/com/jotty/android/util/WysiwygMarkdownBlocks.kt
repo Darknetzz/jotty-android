@@ -8,13 +8,41 @@ package com.jotty.android.util
 
 private val ignoreCaseDotAll = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
 
-/** Private-use stand-ins for literal `<` and `>`, so text such as `<div>` in code isn't stripped as a tag. */
+/** Private-use stand-ins for literal `<`, `>` and `&`, so text such as `<div>` in code isn't stripped as a tag. */
 private const val HELD_LT = '\uE002'
 private const val HELD_GT = '\uE003'
+private const val HELD_AMP = '\uE004'
 
-internal fun holdAngleBrackets(html: String): String = html.replace("&lt;", HELD_LT.toString()).replace("&gt;", HELD_GT.toString())
+internal fun holdEscapedText(html: String): String =
+    html
+        .replace("&amp;", HELD_AMP.toString())
+        .replace("&lt;", HELD_LT.toString())
+        .replace("&gt;", HELD_GT.toString())
 
-internal fun releaseAngleBrackets(text: String): String = text.replace(HELD_LT, '<').replace(HELD_GT, '>')
+internal fun releaseEscapedText(text: String): String = text.replace(HELD_LT, '<').replace(HELD_GT, '>').replace(HELD_AMP, '&')
+
+/** Inline formatting without a Markdown form. It stays HTML in the note, as the web app writes it. */
+internal val inlineHtmlTagPattern =
+    Regex(
+        """</(?:u|mark|sub|sup|font|span)>|<(?:u|mark|sub|sup|font|span)(?:\s+(?:style|color|face|class|data-[\w-]+)="[^"<>]*")*\s*>""",
+        RegexOption.IGNORE_CASE,
+    )
+private val keptSpanStylePattern = Regex("""color|font-family""", RegexOption.IGNORE_CASE)
+
+/** Holds back the tags of [inlineHtmlTagPattern]; the bare or font-size spans the WebView adds are dropped. */
+internal fun holdInlineHtmlTags(html: String): String {
+    val keptSpans = ArrayDeque<Boolean>()
+    return inlineHtmlTagPattern.replace(html) { match ->
+        val tag = match.value
+        val keep =
+            when {
+                tag.startsWith("</span", ignoreCase = true) -> keptSpans.removeLastOrNull() ?: false
+                tag.startsWith("<span", ignoreCase = true) -> keptSpanStylePattern.containsMatchIn(tag).also { keptSpans.addLast(it) }
+                else -> true
+            }
+        if (keep) HELD_LT + tag.drop(1).dropLast(1).replace('&', HELD_AMP) + HELD_GT else ""
+    }
+}
 
 // region Markdown to editor HTML
 
@@ -475,7 +503,7 @@ fun convertHtmlBlockquotesToMarkdown(content: String): String {
 
 private val htmlCodePattern = Regex("""(<pre\b[^>]*>\s*)?<code\b[^>]*>(.*?)</code>""", ignoreCaseDotAll)
 
-/** Converts inline `<code>` to backticks. Follow up with [releaseAngleBrackets]. */
+/** Converts inline `<code>` to backticks. Follow up with [releaseEscapedText]. */
 internal fun convertHtmlCodeToMarkdown(content: String): String {
     if (!content.contains("<code", ignoreCase = true)) {
         return content
@@ -485,7 +513,7 @@ internal fun convertHtmlCodeToMarkdown(content: String): String {
         when {
             match.groupValues[1].isNotEmpty() -> match.value
             text.isEmpty() -> ""
-            else -> "`${holdAngleBrackets(text)}`"
+            else -> "`${holdEscapedText(text)}`"
         }
     }
 }

@@ -13,6 +13,7 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 ### Changed
 
+- **Visual editor saves as Markdown by default** — **Settings → Behavior → Save visual edits as Markdown** is now on unless you turn it off, so notes edited in the visual editor stay Markdown instead of becoming HTML. If you had turned it off before, turn it off again. Underline, colours and fonts are kept as HTML inside the Markdown. Text alignment, merged table cells and other layout without a Markdown form are lost when such a note is edited visually.
 - **Checked against Jotty 1.32** — The app has been checked against Jotty 1.32.0, a security release, which is now the recommended server version. **Settings → About** no longer shows the "newer than this app has been checked against" note for 1.32 servers.
 - **Dependencies** — core-ktx 1.20.0, fragment-ktx 1.9.2, KSP 2.3.16 and Gradle 9.9.4 ([#135](https://github.com/Darknetzz/jotty-android/pull/135)).
 
@@ -20,6 +21,7 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 - **Visual editor: quotes and lists lost on save** — When saving as Markdown, quotes lost their `>` and became plain text, and a list could end up on a single line. Both are now kept, and so are nested lists, checkboxes, strikethrough in headings and lists, and text such as `<div>` in code.
 - **Visual editor: blank lines added around headings on save** — Each edit added blank lines around headings, and lines starting with `#` in a code block were turned into headings. A note now keeps its line breaks.
+- **Visual editor: unedited notes changed on save** — Saving, or switching to **Markdown**, without having edited the text in the visual editor now leaves it exactly as it was. Text such as `&lt;` or `&` is also kept as written.
 - **Lists and quotes saved as HTML** — Lists, quotes and inline code saved by the visual editor as HTML are converted for view mode, and such a note opens correctly in the editor again.
 - **Visual editor: active style highlighted in the toolbar** — The toolbar now fills the buttons for the styles at the cursor (bold, italic, underline, strikethrough, code, headings, lists, quote, link). In installed builds they were always shown as off ([#131](https://github.com/Darknetzz/jotty-android/issues/131)).
 

@@ -28,6 +28,11 @@ class WysiwygMarkdownBlocksTest {
                 "> a < b",
                 "Use `<div>` and `a*b*c` here",
                 "- item with `<b>` and ~~old~~ [l](https://a.b/?x=1&y=2)",
+                "# T\n\n| A | B | C | D |\n| :--- | :---: | ---: | --- |\n| 1 | `a \\| b` | 3 | 4 |\n\n## After\n\n\ntext",
+                "# T\n\n<img src=\"/api/x.png\" alt=\"x\" width=\"320\">\n\ntext",
+                "- a\n\n\n# T\n\n\n- b\n\n\n> q\n\n\n- c\n\n\n| A |\n| --- |\n| 1 |",
+                "Press <kbd>Ctrl</kbd> for <abbr title=\"HyperText\">HT</abbr>",
+                "<details>\n<summary>More</summary>\nhidden\n</details>",
                 "# A\n\n## B\n\n\n### C",
                 "# Title\n\nbody\n\n## Second `code`\n\n- a\n\n### Third\n\n> q",
                 "```\n# comment\n- not a list\n  > nor a quote\n\n| a |\n```\n\nafter",
@@ -88,6 +93,19 @@ class WysiwygMarkdownBlocksTest {
             "<h1>Claude &amp; <b>co</b></h1><p style=\"text-align: center\">x</p>",
             prepareNoteContentForWysiwyg("<p>#&nbsp;Claude &amp; <b>co</b><br></p><p style=\"text-align: center\">x</p>"),
         )
+    }
+
+    @Test
+    fun `html sections in an html note are kept`() {
+        assertEquals(
+            "<details><summary>More</summary>\n\nhidden <kbd>K</kbd>\n\n</details>",
+            prepareWysiwygHtmlForMarkdown("<details><summary>More</summary><p>hidden <kbd>K</kbd></p></details>"),
+        )
+    }
+
+    @Test
+    fun `extra table cells keep their text`() {
+        assertEquals("| A |\n| --- |\n| 1 \\| 2 |", roundTrip("| A |\n| --- |\n| 1 | 2 |"))
     }
 
     @Test

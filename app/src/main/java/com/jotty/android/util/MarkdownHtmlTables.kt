@@ -18,6 +18,12 @@ fun convertHtmlTablesToGfm(markdown: String): String {
         }.replace(Regex("""\n{3,}"""), "\n\n")
 }
 
+/** Like [convertHtmlTablesToGfm], but keeps the note's own blank lines. */
+private fun convertEditorTablesToGfm(html: String): String =
+    editorTablePattern.replace(html) { match -> "$PARAGRAPH_EDGE${htmlTableToGfm(match.value)}$PARAGRAPH_EDGE" }
+
+private val editorTablePattern = Regex("""<table\b[^>]*>.*?</table>""", regexDotIgnoreCase)
+
 /**
  * Converts inline HTML color spans (common in web-authored notes) to a simpler
  * `<font color="...">...</font>` format that Markwon's HTML support can render.
@@ -150,6 +156,16 @@ private fun escapeImageAltText(alt: String): String =
 
 private val rowPattern = Regex("""<tr\b[^>]*>(.*?)</tr>""", regexDotIgnoreCase)
 private val cellPattern = Regex("""<t([hd])\b[^>]*>(.*?)</t\1>""", regexDotIgnoreCase)
+private val cellAlignPattern =
+    Regex("""^<t[hd]\b[^>]*?(?:\balign\s*=\s*["']?|\btext-align\s*:\s*)(left|center|right)""", RegexOption.IGNORE_CASE)
+
+private fun gfmDelimiter(alignment: String?): String =
+    when (alignment?.lowercase()) {
+        "left" -> ":---"
+        "center" -> ":---:"
+        "right" -> "---:"
+        else -> "---"
+    }
 
 private fun htmlTableToGfm(html: String): String {
     val rows =
@@ -173,6 +189,13 @@ private fun htmlTableToGfm(html: String): String {
         return html
     }
 
+    val alignments =
+        rowPattern
+            .findAll(html)
+            .map { row -> cellPattern.findAll(row.groupValues[1]).map { cellAlignPattern.find(it.value)?.groupValues?.get(1) }.toList() }
+            .filter { it.isNotEmpty() }
+            .elementAtOrNull(headerRowIndex)
+            .orEmpty()
     val normalizedHeader = padRow(headerCells, columnCount)
     val dataRows =
         rows.withIndex()
@@ -181,7 +204,7 @@ private fun htmlTableToGfm(html: String): String {
 
     return buildString {
         appendLine("| ${normalizedHeader.joinToString(" | ")} |")
-        appendLine("| ${List(columnCount) { "---" }.joinToString(" | ")} |")
+        appendLine("| ${List(columnCount) { gfmDelimiter(alignments.getOrNull(it)) }.joinToString(" | ")} |")
         for (row in dataRows) {
             appendLine("| ${row.joinToString(" | ")} |")
         }
@@ -271,8 +294,14 @@ private val htmlStrikePattern =
     Regex("""<(?:strike|s|del)\b[^>]*>(.*?)</(?:strike|s|del)>""", regexDotIgnoreCase)
 
 /** Private-use mark for the start and end of a paragraph or heading. */
-private const val PARAGRAPH_EDGE = '\uE005'
+internal const val PARAGRAPH_EDGE = '\uE005'
 private val paragraphGapPattern = Regex("""$PARAGRAPH_EDGE(\n*)$PARAGRAPH_EDGE""")
+
+/** Neighbouring paragraphs share one blank line. */
+private fun resolveParagraphEdges(text: String): String =
+    paragraphGapPattern
+        .replace(text) { match -> "\n\n" + match.groupValues[1] }
+        .replace(PARAGRAPH_EDGE.toString(), "\n\n")
 
 /**
  * Converts block-level HTML from WYSIWYG saves into markdown before table/image conversion.
@@ -283,7 +312,7 @@ private val paragraphGapPattern = Regex("""$PARAGRAPH_EDGE(\n*)$PARAGRAPH_EDGE""
  */
 fun convertHtmlStructuralElementsToMarkdown(content: String): String {
     if (!content.contains('<')) {
-        return content
+        return resolveParagraphEdges(content)
     }
     var result = content
     result =
@@ -310,9 +339,7 @@ fun convertHtmlStructuralElementsToMarkdown(content: String): String {
             if (text.isBlank()) "\n" else "\n$text\n"
         }
     result = result.replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), "\n")
-    // Neighbouring paragraphs share one blank line.
-    result = paragraphGapPattern.replace(result) { match -> "\n\n" + match.groupValues[1] }
-    result = result.replace(PARAGRAPH_EDGE.toString(), "\n\n")
+    result = resolveParagraphEdges(result)
     // Do not collapse \n{3,} here — multiple Enter blank lines must survive for display/save.
     return result.trim()
 }
@@ -401,8 +428,10 @@ private fun parseGfmTableRow(line: String): List<String> =
         .trim()
         .removePrefix("|")
         .removeSuffix("|")
-        .split("|")
-        .map { it.trim() }
+        .split(unescapedPipePattern)
+        .map { it.trim().replace("\\|", "|") }
+
+private val unescapedPipePattern = Regex("""(?<!\\)\|""")
 
 /** Converts GFM pipe tables to HTML for the WYSIWYG editor. */
 fun convertGfmTablesToHtml(content: String): String {
@@ -418,28 +447,41 @@ fun convertGfmTablesToHtml(content: String): String {
                 .filter { it.startsWith("|") }
                 .map { parseGfmTableRow(it) }
                 .toList()
-        buildHtmlTable(headerCells, bodyRows)
+        buildHtmlTable(headerCells, bodyRows, parseGfmTableRow(match.groupValues[2]).map(::alignAttribute))
+    }
+}
+
+private fun alignAttribute(delimiter: String): String {
+    val left = delimiter.startsWith(":")
+    val right = delimiter.endsWith(":")
+    return when {
+        left && right -> " align=\"center\""
+        left -> " align=\"left\""
+        right -> " align=\"right\""
+        else -> ""
     }
 }
 
 private fun buildHtmlTable(
     headerCells: List<String>,
     bodyRows: List<List<String>>,
+    alignAttributes: List<String>,
 ): String {
     if (headerCells.isEmpty()) {
         return ""
     }
     return buildString {
         append("<table><thead><tr>")
-        for (cell in headerCells) {
-            append("<th>").append(inlineMarkdownToHtml(cell)).append("</th>")
+        for ((i, cell) in headerCells.withIndex()) {
+            append("<th${alignAttributes.getOrElse(i) { "" }}>").append(inlineMarkdownToHtml(cell)).append("</th>")
         }
         append("</tr></thead><tbody>")
         for (row in bodyRows) {
             append("<tr>")
             for (i in headerCells.indices) {
-                val cell = row.getOrElse(i) { "" }
-                append("<td>").append(inlineMarkdownToHtml(cell)).append("</td>")
+                // Cells beyond the last column are not shown in Markdown; keep their text in the last one.
+                val cell = if (i == headerCells.lastIndex) row.drop(i).joinToString(" | ") else row.getOrElse(i) { "" }
+                append("<td${alignAttributes.getOrElse(i) { "" }}>").append(inlineMarkdownToHtml(cell)).append("</td>")
             }
             append("</tr>")
         }
@@ -567,7 +609,7 @@ fun prepareWysiwygHtmlForMarkdown(content: String): String {
         return releaseEscapedText(decodeBasicHtmlEntities(holdEscapedText(stripped)))
     }
     var result = holdInlineHtmlTags(convertHtmlCodeToMarkdown(holdEscapedText(stripped)))
-    result = convertHtmlTablesToGfm(result)
+    result = convertEditorTablesToGfm(result)
     result = convertHtmlBlockquotesToMarkdown(result)
     result = convertHtmlListsToMarkdown(result)
     result = convertHtmlStructuralElementsToMarkdown(result)

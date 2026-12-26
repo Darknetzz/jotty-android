@@ -24,15 +24,21 @@ internal fun releaseEscapedText(text: String): String = text.replace(HELD_LT, '<
 /** Inline formatting without a Markdown form. It stays HTML in the note, as the web app writes it. */
 internal val inlineHtmlTagPattern =
     Regex(
-        """</(?:u|mark|sub|sup|font|span)>|<(?:u|mark|sub|sup|font|span)(?:\s+(?:style|color|face|class|data-[\w-]+)="[^"<>]*")*\s*>""",
+        """</(?:u|ins|mark|sub|sup|kbd|abbr|font|span)>|<(?:u|ins|mark|sub|sup|kbd|abbr|font|span)(?:\s+(?:style|color|face|class|title|data-[\w-]+)="[^"<>]*")*\s*>""" +
+            // An image with a size: Markdown images have none.
+            """|<img(?=[^<>]*\s(?:width|height)=)(?:\s+(?:src|alt|title|width|height|style|class|data-[\w-]+)="[^"<>]*")+\s*/?>""",
         RegexOption.IGNORE_CASE,
     )
+
+/** Kept on save, but not rendered from Markdown: closed sections would hide their text in the editor. */
+private val collapsibleTagPattern = Regex("""</?(?:details|summary)(?:\s+open(?:="[^"<>]*")?)?\s*>""", RegexOption.IGNORE_CASE)
 private val keptSpanStylePattern = Regex("""color|font-family""", RegexOption.IGNORE_CASE)
 
 /** Holds back the tags of [inlineHtmlTagPattern]; the bare or font-size spans the WebView adds are dropped. */
 internal fun holdInlineHtmlTags(html: String): String {
     val keptSpans = ArrayDeque<Boolean>()
-    return inlineHtmlTagPattern.replace(html) { match ->
+    val withSections = collapsibleTagPattern.replace(html) { match -> HELD_LT + match.value.drop(1).dropLast(1) + HELD_GT }
+    return inlineHtmlTagPattern.replace(withSections) { match ->
         val tag = match.value
         val keep =
             when {
@@ -61,8 +67,7 @@ private fun newlinesFromSave(
 ): Int {
     fun isOwnParagraph(block: EditorBlock) = block == EditorBlock.HEADING || block == EditorBlock.TABLE
     return when {
-        previous == EditorBlock.HEADING && next == EditorBlock.HEADING -> 2
-        isOwnParagraph(previous) && isOwnParagraph(next) -> 4
+        isOwnParagraph(previous) && isOwnParagraph(next) -> 2
         isOwnParagraph(previous) || isOwnParagraph(next) -> 2
         previous == EditorBlock.TEXT && next == EditorBlock.TEXT -> 0
         previous == EditorBlock.TEXT -> 1
@@ -288,20 +293,20 @@ private fun listItemTextToHtml(lines: List<String>): String {
 
 // region Editor HTML to Markdown
 
-private val endsWithParagraphPattern = Regex("""(?:</(?:p|h[1-6])>\s*|\n)$""", RegexOption.IGNORE_CASE)
-private val startsWithParagraphPattern = Regex("""^(?:</p>)*(?:<(?:p|h[1-6])\b|\n)""", RegexOption.IGNORE_CASE)
+private val endsWithParagraphPattern = Regex("""(?:</(?:p|h[1-6])>\s*|\n|$PARAGRAPH_EDGE)(?:<br\s*/?>)*$""", RegexOption.IGNORE_CASE)
+private val startsWithParagraphPattern = Regex("""^(?:</p>)*(?:\n|(?:</p>|<br\s*/?>)*(?:<(?:p|h[1-6])\b|$PARAGRAPH_EDGE))""", RegexOption.IGNORE_CASE)
 private val endsWithListPattern = Regex("""</[uo]l>\s*$""", RegexOption.IGNORE_CASE)
 
 /** Paragraphs, headings and converted tables bring their own blank line. */
 private fun followsParagraph(
     html: String,
     start: Int,
-): Boolean = endsWithParagraphPattern.containsMatchIn(html.substring(maxOf(0, start - 16), start))
+): Boolean = endsWithParagraphPattern.containsMatchIn(html.substring(maxOf(0, start - 64), start))
 
 private fun precedesParagraph(
     html: String,
     end: Int,
-): Boolean = startsWithParagraphPattern.containsMatchIn(html.substring(end, minOf(html.length, end + 32)))
+): Boolean = startsWithParagraphPattern.containsMatchIn(html.substring(end, minOf(html.length, end + 64)))
 
 private val paragraphOrListTagPattern = Regex("""<(/?)(p|ul|ol)\b[^>]*>""", RegexOption.IGNORE_CASE)
 

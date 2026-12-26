@@ -832,6 +832,7 @@ internal fun buildWysiwygEditorDocument(
             try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) {}
             setEditorTheme($backgroundColor, $textColor, $borderColor);
             setContent(INITIAL_CONTENT);
+            if (window.AndroidBridge && AndroidBridge.onEditorReady) AndroidBridge.onEditorReady();
             seedTableUiFromContent();
             scheduleFormatStateNotify();
           });

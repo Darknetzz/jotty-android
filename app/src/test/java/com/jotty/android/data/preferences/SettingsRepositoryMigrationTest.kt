@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -29,6 +30,17 @@ class SettingsRepositoryMigrationTest {
             context.jottySettingsDataStore.edit { it.clear() }
         }
     }
+
+    @Test
+    fun visualEditorSaveAsMarkdown_isOnUntilTurnedOff() =
+        runBlocking {
+            val repo = SettingsRepository(ApplicationProvider.getApplicationContext<Context>())
+            assertTrue(repo.visualEditorSaveAsMarkdownEnabled.first())
+            repo.setVisualEditorSaveAsMarkdownEnabled(false)
+            assertFalse(repo.visualEditorSaveAsMarkdownEnabled.first())
+            repo.setVisualEditorSaveAsMarkdownEnabled(true)
+            assertTrue(repo.visualEditorSaveAsMarkdownEnabled.first())
+        }
 
     @Test
     fun migrateFromLegacyIfNeeded_keepsPlaintextApiKeyWhenEncryptedStoreUnavailable() =

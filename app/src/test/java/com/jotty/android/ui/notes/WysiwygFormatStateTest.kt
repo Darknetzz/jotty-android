@@ -83,6 +83,21 @@ class WysiwygFormatStateTest {
     }
 
     @Test
+    fun parseWysiwygFormatStateJson_missingOrWrongTypedKeys_fallBackToDefaults() {
+        val json = """{"bold": true, "italic": "yes", "underline": null, "tableRows": "3", "tableCols": [1]}"""
+
+        val state = parseWysiwygFormatStateJson(json)
+
+        assertEquals(WysiwygFormatState(bold = true), state)
+    }
+
+    @Test
+    fun parseWysiwygFormatStateJson_notAnObject_returnsDefaults() {
+        assertEquals(WysiwygFormatState(), parseWysiwygFormatStateJson("[true]"))
+        assertEquals(WysiwygFormatState(), parseWysiwygFormatStateJson(""))
+    }
+
+    @Test
     fun parseWebViewJsonResult_unwrapsQuotedJson() {
         val raw = "\"{\\\"bold\\\":true,\\\"italic\\\":false}\""
         assertEquals("{\"bold\":true,\"italic\":false}", parseWebViewJsonResult(raw))

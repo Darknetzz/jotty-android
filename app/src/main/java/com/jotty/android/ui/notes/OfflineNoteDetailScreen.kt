@@ -45,7 +45,7 @@ fun OfflineNoteDetailScreen(
     biometricSaveOfferEnabled: Boolean = true,
     categorySuggestions: List<String> = emptyList(),
     richEditorEnabled: Boolean = false,
-    visualEditorSaveAsMarkdown: Boolean = false,
+    visualEditorSaveAsMarkdown: Boolean = true,
     compactTableToolbar: Boolean = false,
     noteSnapshotsEnabled: Boolean = true,
     openNotesInEditMode: Boolean = false,

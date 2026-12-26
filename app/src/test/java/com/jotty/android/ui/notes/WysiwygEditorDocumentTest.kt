@@ -31,6 +31,7 @@ class WysiwygEditorDocumentTest {
         assertTrue(doc.contains("seedTableUiFromContent"))
         assertTrue(doc.contains("handleTableKeydown"))
         assertTrue(doc.contains("defaultParagraphSeparator"))
+        assertTrue(doc.contains("addEventListener('input', handleTypedInput)"))
     }
 
     @Test

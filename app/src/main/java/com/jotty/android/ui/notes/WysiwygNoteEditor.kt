@@ -709,12 +709,17 @@ internal fun flushWysiwygContentForSave(
     sessionContent: String,
     callback: (String) -> Unit,
 ) {
-    if (webView == null || bridge == null || !bridge.wasEditedByUser()) {
+    if (webView == null || bridge == null) {
         callback(sessionContent)
         return
     }
-    bridge.requestContentSnapshot { html ->
-        callback(html)
+    // Ask the page first: text typed just before saving may not have been reported yet.
+    webView.evaluateJavascript("1") {
+        if (bridge.wasEditedByUser()) {
+            bridge.requestContentSnapshot { html -> callback(html) }
+            webView.evaluateJavascript("AndroidBridge.deliverContentSnapshot(getContent());", null)
+        } else {
+            callback(sessionContent)
+        }
     }
-    webView.evaluateJavascript("AndroidBridge.deliverContentSnapshot(getContent());", null)
 }

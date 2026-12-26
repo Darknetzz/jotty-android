@@ -44,6 +44,8 @@ internal fun buildWysiwygEditorDocument(
           h1, h2, h3 { margin: 0.6em 0 0.3em; line-height: 1.25; }
           p { margin: 0.4em 0; }
           code { font-family: monospace; background: rgba(127,127,127,0.15); padding: 0.1em 0.25em; border-radius: 3px; }
+          li:has(> input[type=checkbox]:first-child) { list-style-type: none; margin-left: -1.4em; }
+          li > input[type=checkbox] { width: 1.1em; height: 1.1em; margin: 0; vertical-align: -0.15em; }
           blockquote { margin: 0.4em 0; padding-left: 12px; border-left: 3px solid var(--border-color, #ccc); }
         </style>
         </head>
@@ -160,8 +162,9 @@ internal fun buildWysiwygEditorDocument(
             html += '</tbody></table><p></p>';
             cmd('insertHTML', html);
           }
+          var TASK_CHECKBOX = '<input type="checkbox">&nbsp;';
           function insertTaskList() {
-            cmd('insertHTML', '<ul style="list-style-type:none;padding-left:0;"><li><input type="checkbox" disabled> Task</li></ul><p></p>');
+            cmd('insertHTML', '<ul><li>' + TASK_CHECKBOX + 'Task</li></ul><p></p>');
           }
           function undoEdit() { document.execCommand('undo', false, null); notifyChange(); scheduleFormatStateNotify(); }
           function redoEdit() { document.execCommand('redo', false, null); notifyChange(); scheduleFormatStateNotify(); }
@@ -180,7 +183,8 @@ internal fun buildWysiwygEditorDocument(
             suppressNotify = false;
           }
           function getContent() {
-            return document.getElementById('editor').innerHTML;
+            // Zero-width spaces only keep the caret outside inline styles (see replaceTypedInline).
+            return document.getElementById('editor').innerHTML.replace(/\u200B/g, '');
           }
           function getParentBlock() {
             var sel = window.getSelection();
@@ -629,8 +633,176 @@ internal fun buildWysiwygEditorDocument(
               AndroidBridge.onContentChanged(getContent());
             }
           }
+          // Markdown typed in the editor is rendered right away: block markers on the space after
+          // them ("# "), inline markers when they are closed ("**bold**").
+          var applyingMarkdown = false;
+          function typedTextNode() {
+            var sel = window.getSelection();
+            if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return null;
+            var node = sel.anchorNode;
+            if (!node || node.nodeType !== 3 || !editor.contains(node)) return null;
+            if (isInCode() || isInsideTag('PRE')) return null;
+            return node;
+          }
+          /** Text from the start of the line to the caret, or null when the line can't become a block. */
+          function plainLineBeforeCaret(node) {
+            var parent = node.parentNode;
+            if (parent !== editor && !/^(P|DIV)$/.test(parent.tagName)) return null;
+            if (isInTable() || isInsideTag('LI')) return null;
+            var text = node.data.slice(0, window.getSelection().anchorOffset);
+            var prev = node.previousSibling;
+            while (prev && prev.nodeType === 3) {
+              text = prev.data + text;
+              prev = prev.previousSibling;
+            }
+            var startsLine = !prev ||
+              /^(BR|P|DIV|H[1-6]|UL|OL|BLOCKQUOTE|TABLE|PRE|HR)$/.test(prev.tagName || '');
+            return startsLine ? text : null;
+          }
+          function deleteBeforeCaret(count) {
+            var sel = window.getSelection();
+            for (var i = 0; i < count; i++) sel.modify('extend', 'backward', 'character');
+            document.execCommand('delete', false, null);
+          }
+          function applyTypedBlock(node) {
+            var line = plainLineBeforeCaret(node);
+            var match = line && /^(#{1,6}|[-*+]|1[.)]|>)[ \u00a0]$/.exec(line);
+            if (!match) return false;
+            var marker = match[1];
+            var isList = !/^[#>]/.test(marker);
+            // Lists move the caret to the start of the item, so their marker has to go first.
+            if (isList) deleteBeforeCaret(match[0].length);
+            if (marker.charAt(0) === '#') {
+              document.execCommand('formatBlock', false, 'H' + marker.length);
+            } else if (marker === '>') {
+              document.execCommand('formatBlock', false, 'BLOCKQUOTE');
+            } else {
+              document.execCommand(marker.charAt(0) === '1' ? 'insertOrderedList' : 'insertUnorderedList', false, null);
+            }
+            if (!isList) deleteBeforeCaret(match[0].length);
+            return true;
+          }
+          function replaceTypedInline(node, length, html) {
+            var sel = window.getSelection();
+            var end = sel.anchorOffset;
+            var range = document.createRange();
+            range.setStart(node, end - length);
+            range.setEnd(node, end);
+            sel.removeAllRanges();
+            sel.addRange(range);
+            // The zero-width space keeps the caret, and so the next typed text, outside the style.
+            document.execCommand('insertHTML', false, html + '\u200B');
+            // In a heading, insertHTML pins the inserted text to the normal font size.
+            var block = getParentBlock();
+            if (block && /^H[1-6]$/.test(block.tagName)) {
+              block.querySelectorAll('[style]').forEach(function(el) {
+                el.style.removeProperty('font-size');
+                if (!el.getAttribute('style')) el.removeAttribute('style');
+              });
+            }
+          }
+          function applyTypedInline(node) {
+            var text = node.data.slice(0, window.getSelection().anchorOffset);
+            var link = /(^|[^!\\])(\[([^\[\]]+)\]\(([^\s()]+)\))$/.exec(text);
+            if (link) {
+              if (isInLink()) return false;
+              replaceTypedInline(node, link[2].length, '<a href="' + escapeHtmlText(link[4]) + '">' + escapeHtmlText(link[3]) + '</a>');
+              return true;
+            }
+            var styles = [
+              [/(^|[^`\\])(`([^`]+)`)$/, 'code'],
+              [/(^|[^*\\])(\*\*([^*\s]|[^*\s][^*]*[^*\s])\*\*)$/, 'strong'],
+              [/(^|[^\w*\\])(\*([^*\s]|[^*\s][^*]*[^*\s])\*)$/, 'em'],
+              [/(^|[^~\\])(~~([^~\s]|[^~\s][^~]*[^~\s])~~)$/, 's']
+            ];
+            for (var i = 0; i < styles.length; i++) {
+              var match = styles[i][0].exec(text);
+              if (match) {
+                var tag = styles[i][1];
+                replaceTypedInline(node, match[2].length, '<' + tag + '>' + escapeHtmlText(match[3]) + '</' + tag + '>');
+                return true;
+              }
+            }
+            return false;
+          }
+          function applyTypedMarkdown() {
+            if (applyingMarkdown) return;
+            var node = typedTextNode();
+            if (!node) return;
+            applyingMarkdown = true;
+            try {
+              if (applyTypedBlock(node) || applyTypedTask(node) || applyTypedInline(node)) {
+                notifyChange();
+                scheduleFormatStateNotify();
+              }
+            } finally {
+              applyingMarkdown = false;
+            }
+          }
+          /** Enter on an empty quote line leaves the quote, as it does in a list. */
+          function handleQuoteExit(event) {
+            if (event.inputType !== 'insertParagraph') return;
+            var block = getParentBlock();
+            if (!block || block.tagName !== 'BLOCKQUOTE' || block.textContent.trim()) return;
+            event.preventDefault();
+            cmd('formatBlock', 'P');
+          }
+          function getListItem() {
+            var block = getParentBlock();
+            while (block && block.id !== 'editor' && block.tagName !== 'LI') block = block.parentNode;
+            return block && block.tagName === 'LI' ? block : null;
+          }
+          function getTaskCheckbox(item) {
+            var first = item && item.firstElementChild;
+            return first && first.tagName === 'INPUT' && first.type === 'checkbox' ? first : null;
+          }
+          /** "[ ] " or "[x] " at the start of a list item becomes a checkbox. */
+          function applyTypedTask(node) {
+            var item = node.parentNode;
+            if (item.tagName !== 'LI' || node.previousSibling) return false;
+            var match = /^\[([ \u00a0xX])\][ \u00a0]$/.exec(node.data.slice(0, window.getSelection().anchorOffset));
+            if (!match) return false;
+            deleteBeforeCaret(match[0].length);
+            document.execCommand('insertHTML', false, TASK_CHECKBOX);
+            var box = getTaskCheckbox(getListItem());
+            if (box && /x/i.test(match[1])) box.setAttribute('checked', '');
+            return true;
+          }
+          /** Enter on a task with no text ends the list instead of adding another empty task. */
+          function handleTaskExit(event) {
+            if (event.inputType !== 'insertParagraph') return;
+            var item = getListItem();
+            var box = getTaskCheckbox(item);
+            if (!box || item.textContent.replace(/[\s\u200B]/g, '')) return;
+            item.innerHTML = '<br>';
+            focusElement(item, true);
+          }
+          /** Enter in a task starts a new, unticked task. */
+          function continueTaskList() {
+            var item = getListItem();
+            if (!item || getTaskCheckbox(item) || !getTaskCheckbox(item.previousElementSibling)) return;
+            document.execCommand('insertHTML', false, TASK_CHECKBOX);
+            notifyChange();
+          }
+          function handleTypedInput(event) {
+            // Changing the page while the keyboard is composing a word confuses it; compositionend follows.
+            if (event.isComposing) return;
+            // Typing only: undo, delete and paste must not trigger it.
+            if (event.inputType === 'insertText') applyTypedMarkdown();
+            if (event.inputType === 'insertParagraph') continueTaskList();
+          }
           document.getElementById('editor').addEventListener('input', notifyChange);
           var editor = document.getElementById('editor');
+          editor.addEventListener('beforeinput', handleQuoteExit);
+          editor.addEventListener('beforeinput', handleTaskExit);
+          editor.addEventListener('change', function(event) {
+            // Ticking changes the property only; the saved HTML is made from attributes.
+            if (event.target.type !== 'checkbox') return;
+            event.target.toggleAttribute('checked', event.target.checked);
+            notifyChange();
+          });
+          editor.addEventListener('input', handleTypedInput);
+          editor.addEventListener('compositionend', function() { setTimeout(applyTypedMarkdown, 0); });
           editor.addEventListener('keyup', scheduleFormatStateNotify);
           editor.addEventListener('mouseup', scheduleFormatStateNotifySoon);
           editor.addEventListener('touchend', scheduleFormatStateNotifySoon);
@@ -660,6 +832,7 @@ internal fun buildWysiwygEditorDocument(
             try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) {}
             setEditorTheme($backgroundColor, $textColor, $borderColor);
             setContent(INITIAL_CONTENT);
+            if (window.AndroidBridge && AndroidBridge.onEditorReady) AndroidBridge.onEditorReady();
             seedTableUiFromContent();
             scheduleFormatStateNotify();
           });

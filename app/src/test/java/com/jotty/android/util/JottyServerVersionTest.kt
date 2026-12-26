@@ -22,7 +22,9 @@ class JottyServerVersionTest {
     }
 
     @Test
-    fun ceilingWarningOnlyAbove131() {
+    fun ceilingWarningOnlyAbove132() {
+        assertFalse(JottyServerVersion.isNewerThanCompatCeiling("1.32.0"))
+        assertFalse(JottyServerVersion.isNewerThanCompatCeiling("1.32.9"))
         assertFalse(JottyServerVersion.isNewerThanCompatCeiling("1.31.0"))
         assertFalse(JottyServerVersion.isNewerThanCompatCeiling("1.31.9"))
         assertFalse(JottyServerVersion.isNewerThanCompatCeiling("1.30.0"))
@@ -32,7 +34,7 @@ class JottyServerVersionTest {
         assertFalse(JottyServerVersion.isNewerThanCompatCeiling("1.28.0"))
         assertFalse(JottyServerVersion.isNewerThanCompatCeiling("1.27.0"))
         assertFalse(JottyServerVersion.isNewerThanCompatCeiling(null))
-        assertTrue(JottyServerVersion.isNewerThanCompatCeiling("1.32.0"))
+        assertTrue(JottyServerVersion.isNewerThanCompatCeiling("1.33.0"))
         assertTrue(JottyServerVersion.isNewerThanCompatCeiling("2.0.0"))
     }
 

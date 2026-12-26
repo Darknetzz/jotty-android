@@ -147,11 +147,11 @@ class SettingsRepository(
             prefs[KEY_RICH_NOTE_EDITOR] ?: false
         }.catch { emit(false) }
 
-    /** When enabled, visual editor saves convert HTML back to GFM/markdown when possible. Default false. */
+    /** When enabled, visual editor saves convert HTML back to GFM/markdown when possible. Default true. */
     val visualEditorSaveAsMarkdownEnabled: Flow<Boolean> =
         context.jottySettingsDataStore.data.map { prefs ->
-            prefs[KEY_VISUAL_EDITOR_SAVE_AS_MARKDOWN] ?: false
-        }.catch { emit(false) }
+            prefs[KEY_VISUAL_EDITOR_SAVE_AS_MARKDOWN] ?: true
+        }.catch { emit(true) }
 
     /** Hide quick table toolbar buttons; table actions appear in the menu only. Default false. */
     val compactTableToolbarEnabled: Flow<Boolean> =
@@ -440,9 +440,9 @@ class SettingsRepository(
     suspend fun setVisualEditorSaveAsMarkdownEnabled(value: Boolean) {
         context.jottySettingsDataStore.edit {
             if (value) {
-                it[KEY_VISUAL_EDITOR_SAVE_AS_MARKDOWN] = true
-            } else {
                 it.remove(KEY_VISUAL_EDITOR_SAVE_AS_MARKDOWN)
+            } else {
+                it[KEY_VISUAL_EDITOR_SAVE_AS_MARKDOWN] = false
             }
         }
     }

@@ -65,6 +65,12 @@ final class WysiwygEditorBridge {
         }
     }
 
+    /** The note is in the page. Page load itself can take much longer, for example with slow images. */
+    @JavascriptInterface
+    public void onEditorReady() {
+        endLoad();
+    }
+
     @JavascriptInterface
     public void onContentChanged(String html) {
         if (!acceptChanges.get()) {

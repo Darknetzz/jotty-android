@@ -6,6 +6,10 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 ## [dev-latest](https://github.com/Darknetzz/jotty-android/releases/tag/dev-latest)
 
+---
+
+## [1.13.0] - 2026-12-27
+
 ### Added
 
 - **Visual editor: Markdown renders as you type** — Typing `# ` at the start of a line turns it into a heading right away (up to `###### `). The same goes for lists (`- `, `* `, `+ `, `1. `), quotes (`> `), and `**bold**`, `*italic*`, `~~strikethrough~~`, `` `code` `` and `[links](url)` once you type the closing character. Undo brings the typed characters back. Enter on an empty quote line now leaves the quote.
@@ -28,6 +32,7 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 - **Visual editor: too many blank lines between paragraphs** — Pressing Enter saved three blank lines between two paragraphs instead of one.
 - **Lists and quotes saved as HTML** — Lists, quotes and inline code saved by the visual editor as HTML are converted for view mode, and such a note opens correctly in the editor again.
 - **Visual editor: active style highlighted in the toolbar** — The toolbar now fills the buttons for the styles at the cursor (bold, italic, underline, strikethrough, code, headings, lists, quote, link). In installed builds they were always shown as off ([#131](https://github.com/Darknetzz/jotty-android/issues/131)).
+
 
 ---
 
@@ -1244,6 +1249,7 @@ Sorry for the encrypted-note regressions in v1.7.1–v1.7.3. This release fixes 
 - Connect to a self-hosted Jotty instance (server URL + API key).
 - Jetpack Compose UI, Retrofit API client, DataStore preferences, Navigation Compose.
 
+[1.13.0]: https://github.com/Darknetzz/jotty-android/releases/tag/v1.13.0
 [1.12.0]: https://github.com/Darknetzz/jotty-android/releases/tag/v1.12.0
 [1.11.2]: https://github.com/Darknetzz/jotty-android/releases/tag/v1.11.2
 [1.11.1]: https://github.com/Darknetzz/jotty-android/releases/tag/v1.11.1

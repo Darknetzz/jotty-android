@@ -152,7 +152,12 @@ if ($DryRun) {
 
 if (-not $SkipPush) {
     Write-Host "Pushing dev..."
-    git push origin dev
+    # The pushes below start full pipelines for the merged commit (tag, then dev), so skip this one.
+    if (-not $SkipPr -and -not $SkipMerge) {
+        git push -o ci.skip origin dev
+    } else {
+        git push origin dev
+    }
 }
 
 # GitHub is a GitLab push mirror: the GitHub PR below needs GitHub dev to have the new commits.
@@ -208,7 +213,12 @@ if (-not $SkipMerge -and $prNumber) {
     # The merge commit exists only on GitHub: copy it to GitLab (origin) so the mirror keeps it.
     git fetch git@github.com:Darknetzz/jotty-android.git main
     if ($LASTEXITCODE -ne 0) { throw "Failed to fetch main from GitHub" }
-    git push origin FETCH_HEAD:refs/heads/main
+    # No pipeline for main: the tag pipeline runs the same full checks on this commit.
+    if (-not $SkipRelease -and -not $LocalBuild) {
+        git push -o ci.skip origin FETCH_HEAD:refs/heads/main
+    } else {
+        git push origin FETCH_HEAD:refs/heads/main
+    }
     if ($LASTEXITCODE -ne 0) { throw "Failed to push the merged main to origin" }
     git fetch origin main
 }

@@ -85,7 +85,12 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
 fi
 
 if [[ "$SKIP_PUSH" -eq 0 ]]; then
-  git push origin dev
+  # The pushes below start full pipelines for the merged commit (tag, then dev), so skip this one.
+  if [[ "$SKIP_PR" -eq 0 && "$SKIP_MERGE" -eq 0 ]]; then
+    git push -o ci.skip origin dev
+  else
+    git push origin dev
+  fi
 fi
 # GitHub is a GitLab push mirror: the GitHub PR below needs GitHub dev to have the new commits.
 GH_REPO=Darknetzz/jotty-android bash "$SCRIPT_DIR/ci/wait-for-github-ref.sh" dev "$(git rev-parse dev)" 600
@@ -122,7 +127,12 @@ if [[ "$SKIP_MERGE" -eq 0 && -n "$PR_NUMBER" ]]; then
   gh pr merge "$PR_NUMBER" --merge --delete-branch=false
   # The merge commit exists only on GitHub: copy it to GitLab (origin) so the mirror keeps it.
   git fetch git@github.com:Darknetzz/jotty-android.git main
-  git push origin FETCH_HEAD:refs/heads/main
+  # No pipeline for main: the tag pipeline runs the same full checks on this commit.
+  if [[ "$SKIP_RELEASE" -eq 0 && "$LOCAL_BUILD" -eq 0 ]]; then
+    git push -o ci.skip origin FETCH_HEAD:refs/heads/main
+  else
+    git push origin FETCH_HEAD:refs/heads/main
+  fi
   git fetch origin main
 fi
 

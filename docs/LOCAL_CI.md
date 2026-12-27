@@ -64,7 +64,7 @@ git commit -m "Release vX.Y.Z"
 .\scripts\publish-release.ps1
 ```
 
-`publish-release` pushes `dev`, opens and merges the `dev` → `main` PR on GitHub, tags the merged `main` as `vX.Y.Z`, copies the merged `main` from GitHub to GitLab, pushes the tag to GitLab (the mirror carries it to GitHub), and syncs `dev` with `main`. The GitLab `github-release` job then publishes the GitHub release and APK. On Unix, `./release.sh` and `./scripts/publish-release.sh` are equivalent; both release scripts validate changelog promotion with `--dry-run` / `-DryRun`.
+`publish-release` pushes `dev`, opens and merges the `dev` → `main` PR on GitHub, tags the merged `main` as `vX.Y.Z`, copies the merged `main` from GitHub to GitLab, pushes the tag to GitLab (the mirror carries it to GitHub), and syncs `dev` with `main`. The version-bump push to `dev` and the push to `main` use `-o ci.skip`, so a release starts two pipelines instead of four: the tag's (full tests, then the release) and the final one on `dev` (which updates `dev-latest`). The GitLab `github-release` job then publishes the GitHub release and APK. On Unix, `./release.sh` and `./scripts/publish-release.sh` are equivalent; both release scripts validate changelog promotion with `--dry-run` / `-DryRun`.
 
 ## Local fallbacks
 

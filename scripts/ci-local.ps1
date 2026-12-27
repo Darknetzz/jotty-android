@@ -20,16 +20,11 @@ Initialize-JottyGradleEnv -RepoRoot $repoRoot
 $testTasks = if ($DebugOnly) { @("testDebugUnitTest") } else { @("test") }
 $lintTasks = if ($DebugOnly) { @("lintDebug") } else { @("lintDebug", "lintRelease") }
 
-Write-Host "=== Unit tests ===" -ForegroundColor Cyan
-Invoke-JottyGradlew -Tasks $testTasks
-
-if (-not $SkipLint) {
-    Write-Host "=== Lint ($($lintTasks -join ', ')) ===" -ForegroundColor Cyan
-    Invoke-JottyGradlew -Tasks $lintTasks
-
-    Write-Host "=== ktlint ===" -ForegroundColor Cyan
-    Invoke-JottyGradlew -Tasks @("ktlintCheck")
-}
+# One Gradle run: separate runs each start a new JVM and compile the app again.
+$checkTasks = @($testTasks)
+if (-not $SkipLint) { $checkTasks += @($lintTasks) + "ktlintCheck" }
+Write-Host "=== Checks ($($checkTasks -join ', ')) ===" -ForegroundColor Cyan
+Invoke-JottyGradlew -Tasks (@("--continue") + $checkTasks)
 
 if (-not $SkipRelease) {
     Write-Host "=== Assemble release ===" -ForegroundColor Cyan

@@ -131,6 +131,38 @@ class WysiwygEditorTypingTest {
     }
 
     @Test
+    fun codeButtonFormatsSelectionAndTypedText() {
+        showEditor()
+
+        fun assertSaved(expected: String) = assertEquals(expected, prepareWysiwygHtmlForMarkdown(save()))
+
+        fun assertLit(expected: Boolean) = assertEquals("$expected", js("isInCode()"))
+
+        open("selection", "one two three\n\n## Head line")
+        js("editor.focus();var n=editor.firstChild;getSelection().setBaseAndExtent(n,4,n,7);insertCode();1")
+        assertLit(true)
+        assertSaved("one `two` three\n\n## Head line")
+        js("insertCode();1")
+        assertLit(false)
+        assertSaved("one two three\n\n## Head line")
+        js("var h=editor.querySelector('h2').firstChild;getSelection().setBaseAndExtent(h,5,h,9);insertCode();1")
+        assertSaved("one two three\n\n## Head `line`")
+
+        open("caret", "")
+        js("focusElement(editor.firstElementChild, true);1")
+        commit("a", compose = true)
+        commit(" ", compose = false)
+        js("insertCode();1")
+        assertLit(true)
+        commit("x<y", compose = true)
+        js("insertCode();1")
+        assertLit(false)
+        commit(" ", compose = false)
+        commit("end", compose = true)
+        assertSaved("a `x<y` end")
+    }
+
+    @Test
     fun editChangesOnlyTheTypedText() {
         showEditor()
         val markdown =

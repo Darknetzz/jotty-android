@@ -37,15 +37,11 @@ else
   lint_tasks=(lintDebug lintRelease)
 fi
 
-echo "=== Unit tests ==="
-invoke_jotty_gradlew "$REPO_ROOT" "${test_tasks[@]}"
-
-if [[ "$SKIP_LINT" -eq 0 ]]; then
-  echo "=== Lint (${lint_tasks[*]}) ==="
-  invoke_jotty_gradlew "$REPO_ROOT" "${lint_tasks[@]}"
-  echo "=== ktlint ==="
-  invoke_jotty_gradlew "$REPO_ROOT" ktlintCheck
-fi
+# One Gradle run: separate runs each start a new JVM and compile the app again.
+check_tasks=("${test_tasks[@]}")
+[[ "$SKIP_LINT" -eq 1 ]] || check_tasks+=("${lint_tasks[@]}" ktlintCheck)
+echo "=== Checks (${check_tasks[*]}) ==="
+invoke_jotty_gradlew "$REPO_ROOT" --continue "${check_tasks[@]}"
 
 if [[ "$SKIP_RELEASE" -eq 0 ]]; then
   echo "=== Assemble release ==="

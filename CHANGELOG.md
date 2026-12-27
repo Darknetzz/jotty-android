@@ -8,6 +8,15 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 ---
 
+## [1.13.1] - 2026-12-27
+
+### Fixed
+
+- **Visual editor: the code button (`<>`) works** — Selected text stays code when the note is saved, tapping the button with nothing selected makes the text you type next code, tapping it again turns code off, and the button lights up while code is active ([#131](https://github.com/Darknetzz/jotty-android/issues/131)).
+
+
+---
+
 ## [1.13.0] - 2026-12-27
 
 ### Added
@@ -1249,6 +1258,7 @@ Sorry for the encrypted-note regressions in v1.7.1–v1.7.3. This release fixes 
 - Connect to a self-hosted Jotty instance (server URL + API key).
 - Jetpack Compose UI, Retrofit API client, DataStore preferences, Navigation Compose.
 
+[1.13.1]: https://github.com/Darknetzz/jotty-android/releases/tag/v1.13.1
 [1.13.0]: https://github.com/Darknetzz/jotty-android/releases/tag/v1.13.0
 [1.12.0]: https://github.com/Darknetzz/jotty-android/releases/tag/v1.12.0
 [1.11.2]: https://github.com/Darknetzz/jotty-android/releases/tag/v1.11.2

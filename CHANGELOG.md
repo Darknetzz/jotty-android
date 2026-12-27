@@ -6,6 +6,10 @@ The top section tracks the rolling [`dev-latest`](https://github.com/Darknetzz/j
 
 ## [dev-latest](https://github.com/Darknetzz/jotty-android/releases/tag/dev-latest)
 
+### Fixed
+
+- **Visual editor: the code button (`<>`) works** — Selected text stays code when the note is saved, tapping the button with nothing selected makes the text you type next code, tapping it again turns code off, and the button lights up while code is active ([#131](https://github.com/Darknetzz/jotty-android/issues/131)).
+
 ---
 
 ## [1.13.0] - 2026-12-27

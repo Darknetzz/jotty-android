@@ -134,15 +134,112 @@ internal fun buildWysiwygEditorDocument(
           function insertImageWithUrl(url) {
             if (url) { cmd('insertImage', url); }
           }
+          /** The code button: starts or ends inline code at the caret, or toggles it for the selection. */
           function insertCode() {
             var sel = window.getSelection();
-            var text = sel && sel.rangeCount > 0 ? sel.toString() : '';
-            if (text) {
-              var escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-              cmd('insertHTML', '<code>' + escaped + '</code>');
+            if (!sel || sel.rangeCount === 0) return;
+            var code = getCodeElement();
+            if (code) {
+              if (sel.isCollapsed && (isCaretAtEndOf(code) || isBlankText(code.textContent))) leaveCode(code);
+              else unwrapCode(code);
+            } else if (isInsideTag('PRE')) {
+              return;
+            } else if (sel.isCollapsed) {
+              var added = insertCodeElement('\u200B');
+              if (added) sel.collapse(added.firstChild, 1);
             } else {
-              cmd('insertHTML', '<code></code>');
+              wrapSelectionInCode(sel.getRangeAt(0));
             }
+            notifyChange();
+            scheduleFormatStateNotify();
+          }
+          function isBlankText(text) { return !text.replace(/\u200B/g, ''); }
+          function getCodeElement() {
+            var sel = window.getSelection();
+            var node = sel.getRangeAt(0).commonAncestorContainer;
+            if (node.nodeType === 3) node = node.parentNode;
+            var code = node.closest('code');
+            return code && editor.contains(code) && !code.closest('pre') ? code : null;
+          }
+          function isCaretAtEndOf(element) {
+            var rest = window.getSelection().getRangeAt(0).cloneRange();
+            rest.setEnd(element, element.childNodes.length);
+            return isBlankText(rest.toString());
+          }
+          /** Replaces the selection. The zero-width space stops Chrome from turning the code into a styled span. */
+          function insertCodeElement(html) {
+            document.execCommand('insertHTML', false, '<code data-new="1">' + html + '</code>\u200B');
+            clearPinnedHeadingSize();
+            var added = editor.querySelector('code[data-new]');
+            if (added) added.removeAttribute('data-new');
+            return added;
+          }
+          function leaveCode(code) {
+            var after = code.nextSibling;
+            if (!after || after.nodeType !== 3 || after.data.charAt(0) !== '\u200B') {
+              after = document.createTextNode('\u200B');
+              code.parentNode.insertBefore(after, code.nextSibling);
+            }
+            if (isBlankText(code.textContent)) code.remove();
+            window.getSelection().collapse(after, 1);
+          }
+          function unwrapCode(code) {
+            var sel = window.getSelection();
+            var range = sel.getRangeAt(0);
+            var ends = [range.startContainer, range.startOffset, range.endContainer, range.endOffset];
+            if (ends[0] === code || ends[2] === code) ends = null;
+            var first = code.firstChild;
+            var last = code.lastChild;
+            while (code.firstChild) code.parentNode.insertBefore(code.firstChild, code);
+            code.remove();
+            if (ends) sel.setBaseAndExtent(ends[0], ends[1], ends[2], ends[3]);
+            else if (first) sel.setBaseAndExtent(first, 0, last, last.nodeType === 3 ? last.length : last.childNodes.length);
+          }
+          /** Inline code can't span lines or hold images, so each run of text gets its own. */
+          function wrapSelectionInCode(range) {
+            var runs = [];
+            var run = null;
+            var lastBlock = null;
+            var walker = document.createTreeWalker(editor, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+            for (var node = walker.nextNode(); node; node = walker.nextNode()) {
+              if (!range.intersectsNode(node)) continue;
+              if (node.nodeType !== 3) {
+                if (/^(BR|IMG|INPUT|HR)$/.test(node.tagName)) run = null;
+                continue;
+              }
+              if (node.parentNode.closest('pre')) continue;
+              var start = node === range.startContainer ? range.startOffset : 0;
+              var end = node === range.endContainer ? range.endOffset : node.length;
+              if (start >= end) continue;
+              var block = node.parentNode.closest('p,div,li,h1,h2,h3,h4,h5,h6,blockquote,td,th');
+              if (block !== lastBlock) run = null;
+              lastBlock = block;
+              // Leave spaces around the text out of the code.
+              if (!run) while (start < end && /[\s\u200B]/.test(node.data.charAt(start))) start++;
+              if (start >= end) continue;
+              if (!run) runs.push(run = { start: node, startOffset: start });
+              var trimmed = end;
+              while (trimmed > start && /[\s\u200B]/.test(node.data.charAt(trimmed - 1))) trimmed--;
+              if (trimmed > start) { run.end = node; run.endOffset = trimmed; }
+            }
+            var sel = window.getSelection();
+            var added = null;
+            // Last run first: the earlier ones keep their place.
+            for (var i = runs.length - 1; i >= 0; i--) {
+              if (!runs[i].end) continue;
+              var part = document.createRange();
+              part.setStart(runs[i].start, runs[i].startOffset);
+              part.setEnd(runs[i].end, runs[i].endOffset);
+              var startCode = runs[i].start.parentNode.closest('code');
+              var endCode = runs[i].end.parentNode.closest('code');
+              if (startCode) part.setStartBefore(startCode);
+              if (endCode) part.setEndAfter(endCode);
+              var text = part.toString().replace(/\u200B/g, '');
+              sel.removeAllRanges();
+              sel.addRange(part);
+              added = insertCodeElement(escapeHtmlText(text)) || added;
+            }
+            if (added) sel.selectAllChildren(added);
           }
           function insertTable(rows, cols) {
             rows = Math.max(1, rows || 2);
@@ -184,7 +281,7 @@ internal fun buildWysiwygEditorDocument(
           }
           function getContent() {
             // Zero-width spaces only keep the caret outside inline styles (see replaceTypedInline).
-            return document.getElementById('editor').innerHTML.replace(/\u200B/g, '');
+            return document.getElementById('editor').innerHTML.replace(/\u200B/g, '').replace(/<code><\/code>/g, '');
           }
           function getParentBlock() {
             var sel = window.getSelection();
@@ -692,7 +789,10 @@ internal fun buildWysiwygEditorDocument(
             sel.addRange(range);
             // The zero-width space keeps the caret, and so the next typed text, outside the style.
             document.execCommand('insertHTML', false, html + '\u200B');
-            // In a heading, insertHTML pins the inserted text to the normal font size.
+            clearPinnedHeadingSize();
+          }
+          /** In a heading, insertHTML pins the inserted text to the normal font size. */
+          function clearPinnedHeadingSize() {
             var block = getParentBlock();
             if (block && /^H[1-6]$/.test(block.tagName)) {
               block.querySelectorAll('[style]').forEach(function(el) {
